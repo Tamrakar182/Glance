@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon only, which Android requires as a resource. A colon: the pause in the clock. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#F2F2F2" android:pathData="M48,37h12v12h-12z" />
+    <path android:fillColor="#DFFF00" android:pathData="M48,59h12v12h-12z" />
+</vector>

@@ -1,0 +1,23 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.iml
+*.jks
+*.keystore
+.DS_Store
+
+# Signing credentials
+keystore.properties
+
+# Built packages copied or exported outside build/
+*.apk
+*.aab
+
+# Heap dumps and profiler captures
+*.hprof
+captures/
+
+# Claude Code personal settings
+.claude/settings.local.json
