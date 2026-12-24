@@ -10,5 +10,6 @@
 - **GitHub without scraping.** The public contribution page has no API; the official one needs a token, so the map is optional.
 - **The inspector lives in the main source set.** One constant removes it from release, without a second copy of its interface.
 - **Diagnostics stay on the phone.** The brief rules out analytics, and one user does not need a server. Android's own exit records cover freezes without a watchdog thread.
+- **Wallpaper on by default.** Recents and system animations always show it, so a solid Home looked like a black card in front of it. Solid is one tap away in Settings.
 - **Favourites start empty.** Glance does not guess which apps matter.
 - **Bundled typeface by default.** The question was left open in the plan; the system font is one tap away.

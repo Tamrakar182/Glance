@@ -12,6 +12,7 @@ import com.manjul.glance.integration.calendar.CalendarRepository
 import com.manjul.glance.integration.launcher.AppRepository
 import com.manjul.glance.integration.network.OnlineSections
 import com.manjul.glance.integration.screentime.ScreenTimeRepository
+import com.manjul.glance.integration.screentime.Wellbeing
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -37,6 +38,7 @@ class GlanceApplication : Application() {
     val draft by lazy { DraftStore(this, io).also { it.onChange = { dataListener?.onDraftChanged() } } }
     val notes by lazy { NotesStore(this, io).also { it.onChange = ::dashboardChanged } }
     val screenTime by lazy { ScreenTimeRepository(this, io).also { it.onChange = ::dashboardChanged } }
+    val wellbeing by lazy { Wellbeing(this).also { it.onChange = ::dashboardChanged } }
     val battery by lazy { BatteryHistory(this, io).also { it.onChange = ::dashboardChanged } }
     val online by lazy {
         OnlineSections(this).also {

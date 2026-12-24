@@ -7,7 +7,7 @@ A typography-first Android launcher in pure Kotlin on Canvas. Read `PROGRESS.md`
 - XML only where Android demands it: manifest, starting-window theme, app icon.
 - No runtime dependencies beyond the Kotlin standard library. Test-only dependencies are fine.
 - No ads, no analytics that leave the phone (`Diagnostics` is local only), no accessibility service, device admin or `QUERY_ALL_PACKAGES`.
-- Out of scope: Glyph, Collector, icon packs, folders, widgets, hidden apps, a replacement calendar, expense tracker or notes app.
+- Out of scope: Glyph, Collector, icon packs, folders, widgets (one exception, asked for by the owner: the Digital Wellbeing widget is read, never shown), hidden apps, a replacement calendar, expense tracker or notes app.
 - Olauncher is GPL-3. It is a reference for ideas only; never copy its code.
 
 ## Working rules

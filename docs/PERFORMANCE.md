@@ -30,7 +30,7 @@ Settings, Diagnostics: "Speed, crashes and errors" shows a summary, and the full
 
 Totals stay in memory and are written when Glance leaves the screen or crashes. A kill by the system loses what came after the last write.
 
-Release stacks are shortened by R8. `retrace mapping.txt report.txt` (Android command-line tools) restores them, with the `mapping.txt` of that exact build, so keep it with every APK that is installed.
+Release stacks are shortened by R8. `retrace mapping.txt report.txt` (Android command-line tools) restores them, with the `mapping.txt` of that exact build, so both are kept in `releases/` (ignored by git). Never leave them in `app/build`; Gradle empties it. The mapping of 0.2.0 was lost that way.
 
 ## Not measured
 Frame times at 120 Hz, cold start, and battery use on the phone. A baseline profile waits for those.

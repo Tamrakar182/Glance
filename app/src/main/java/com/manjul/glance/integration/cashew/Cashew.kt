@@ -37,8 +37,9 @@ class Cashew(private val context: Context) {
         return start(activity, Intent(Intent.ACTION_VIEW, uri.build()).addCategory(Intent.CATEGORY_BROWSABLE))
     }
 
+    /** Names Cashew's activity: a bare MAIN/LAUNCHER intent only finds activities that declare CATEGORY_DEFAULT, and Cashew's doesn't. */
     fun open(activity: Activity): Boolean =
-        start(activity, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
+        context.packageManager.getLaunchIntentForPackage(CashewLink.PACKAGE)?.let { start(activity, it) } ?: false
 
     private fun start(activity: Activity, intent: Intent): Boolean = try {
         activity.startActivity(intent.setPackage(CashewLink.PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

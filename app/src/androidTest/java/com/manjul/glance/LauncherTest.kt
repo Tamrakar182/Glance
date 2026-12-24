@@ -153,7 +153,8 @@ class LauncherTest {
             start, SystemClock.uptimeMillis(), action, fingers, properties, coordinates, 0, 0, 1f, 1f, 0, 0,
             InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
-        instrumentation.sendPointerSync(event)
+        // Over a wallpaper Android sends touches to it as well, and newer versions reject sendPointerSync for that.
+        assertTrue("touch was not delivered", instrumentation.uiAutomation.injectInputEvent(event, true))
         event.recycle()
     }
 }

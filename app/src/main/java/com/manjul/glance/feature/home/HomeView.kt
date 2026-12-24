@@ -154,6 +154,9 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         return addLine(text, top + dp(12), paint, Target(ID_EVENT, "${event.title}, $time", onTap = { actions.openEvent(event) }))
     }
 
+    /** Nothing on Home overlaps, so fading it needs no off-screen buffer. */
+    override fun hasOverlappingRendering() = false
+
     /** Grey text is lost on a photograph, so everything is primary over a wallpaper. */
     private val quiet get() = if (config.wallpaper) palette.primary else palette.secondary
 

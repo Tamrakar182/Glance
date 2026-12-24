@@ -13,6 +13,9 @@ One module, one activity, one root view.
 - Layout runs on size, inset or content change. Drawing reuses its results.
 - Surfaces move by translation and scale, so transitions composite existing RenderNodes instead of redrawing.
 
+- Android scales the whole window when Recents opens. `Workspace` therefore fades its dimming out when it loses focus and back in with it; otherwise the dimmed window shows as a darker card.
+- On the API 37 emulator, closing an app shows black behind Home until the animation ends. Shell logs show Glance flagged `SHOW_WALLPAPER` and the wallpaper brought forward, so this is the system's default animation.
+
 ## State
 - `GlanceConfig` is one immutable object, saved as versioned JSON. `ConfigStore.update {}` replaces it and notifies.
 - Unreadable stored configuration is kept under `config_rejected`, not overwritten.

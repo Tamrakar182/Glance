@@ -162,6 +162,11 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         onMinute()
     }
 
+    override fun onRestart() {
+        super.onRestart()
+        workspace.returned()
+    }
+
     private fun onMinute() {
         if (app.config.current.calendarEnabled) app.calendar.onTimeChanged()
         renderAgenda()
@@ -184,7 +189,8 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     /** Reads only what the visible sections need. Hidden sections never touch their data source. */
     private fun refreshDashboard() {
         val sections = app.config.current.sections
-        if (Section.SCREEN_TIME in sections) app.screenTime.refresh()
+        if (Section.SCREEN_TIME in sections && !usesWellbeing()) app.screenTime.refresh()
+        if (Section.SCREEN_TIME in sections && usesWellbeing()) app.wellbeing.refresh()
         val config = app.config.current
         if (Section.WEATHER in sections) config.city?.let {
             app.online.weather.refresh(it.key)
@@ -198,13 +204,17 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         // Nothing here is worth creating repositories for until the page is on screen.
         if (!dashboard.isShown) return
         val sections = config.sections
-        val usage = Section.SCREEN_TIME in sections
+        val wellbeing = Section.SCREEN_TIME in sections && usesWellbeing()
+        val usage = Section.SCREEN_TIME in sections && !wellbeing
         dashboard.show(
             DashboardState(
                 config = config,
                 agenda = if (config.calendarEnabled) app.calendar.agenda else null,
                 calendarPermitted = config.calendarEnabled && app.calendar.isPermitted,
                 notes = if (Section.NOTES in sections) app.notes.notes else emptyList(),
+                usesWellbeing = wellbeing,
+                wellbeingConnected = wellbeing && app.wellbeing.isConnected,
+                wellbeing = if (wellbeing) app.wellbeing.reading else null,
                 usagePermitted = usage && app.screenTime.isPermitted,
                 week = if (usage) app.screenTime.week else null,
                 battery = battery,
@@ -277,6 +287,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         unregisterReceiver(clockReceiver)
         updateBatteryReceiver()
         Diagnostics.save(this)
+        if (usesWellbeing()) app.wellbeing.stop()
         super.onStop()
     }
 
@@ -331,7 +342,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     /** The backdrop sits behind every surface, so Home itself draws only text. */
     private fun applyBackground(config: GlanceConfig) {
         val alpha = if (config.wallpaper) config.wallpaperDim * 255 / 100 else 255
-        workspace.setBackgroundColor((palette.background and 0x00FFFFFF) or (alpha shl 24))
+        workspace.setBackdrop((palette.background and 0x00FFFFFF) or (alpha shl 24))
         if (config.wallpaper) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
     }
@@ -478,7 +489,8 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     }
 
     override fun openCashew() {
-        if (!cashew.open(this)) toast("Cashew isn't installed")
+        if (cashew.open(this)) return
+        toast(if (cashew.signer() == null) "Cashew isn't installed" else "Cashew couldn't be opened")
     }
 
     override fun expenseSaved() = app.draft.update { Draft(account = it.account) }
@@ -587,7 +599,39 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
-    override fun enableScreenTime() = sheet.showMenu(
+    private fun usesWellbeing() = !app.config.current.screenTimeInGlance && app.wellbeing.intent() != null
+
+    override fun openWellbeing() {
+        val intent = app.wellbeing.intent() ?: return toast("Digital Wellbeing isn't available")
+        open(intent, "Digital Wellbeing couldn't be opened")
+    }
+
+    override fun chooseScreenTimeSource() {
+        if (app.wellbeing.intent() == null) return enableScreenTime()
+        sheet.showMenu(palette, "Screen time. Measuring needs usage access", listOf(
+            SheetItem("From Digital Wellbeing") { connectWellbeing() },
+            SheetItem("Measured by Glance") {
+                app.wellbeing.disconnect()
+                edit { it.copy(screenTimeInGlance = true) }
+                if (app.screenTime.isPermitted) refreshDashboard() else enableScreenTime()
+            },
+        ))
+    }
+
+    /** Android asks once whether Glance may add the widget that holds the numbers. */
+    private fun connectWellbeing() {
+        edit { it.copy(screenTimeInGlance = false) }
+        if (!app.wellbeing.hasWidget) return openWellbeing()
+        val question = app.wellbeing.connect() ?: return refreshDashboard()
+        try {
+            startActivityForResult(question, REQUEST_WIDGET)
+        } catch (_: ActivityNotFoundException) {
+            app.wellbeing.finishConnecting()
+            toast("This phone can't add the Digital Wellbeing widget")
+        }
+    }
+
+    private fun enableScreenTime() = sheet.showMenu(
         palette, "Android asks you to allow usage access for Glance", listOf(
             SheetItem("Open usage access") {
                 try {
@@ -653,6 +697,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         sheet.showMenu(palette, section.label, listOfNotNull(
             if (at > 0) SheetItem("Move up") { move(-1) } else null,
             if (at < sections.lastIndex) SheetItem("Move down") { move(1) } else null,
+            if (section == Section.SCREEN_TIME) SheetItem("Change source") { chooseScreenTimeSource() } else null,
             SheetItem("Hide") { edit { it.copy(sections = it.sections - section) } },
         ))
     }
@@ -818,14 +863,21 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
+    private fun openCalculator() {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR)
+        // Android skips activities without CATEGORY_DEFAULT unless they are named.
+        if (packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) == null) {
+            packageManager.queryIntentActivities(intent, 0).firstOrNull()?.activityInfo?.let { intent.setClassName(it.packageName, it.name) }
+        }
+        open(intent, "No calculator found")
+    }
+
     private fun runBuiltIn(action: BuiltIn) {
         when (action) {
             BuiltIn.QUICK_NOTE -> quickNote()
             BuiltIn.CREATE_EVENT -> createEvent()
             BuiltIn.ADD_EXPENSE -> openPocket()
-            BuiltIn.CALCULATOR -> open(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR), "No calculator found",
-            )
+            BuiltIn.CALCULATOR -> openCalculator()
             BuiltIn.FLASHLIGHT -> Flashlight(this).toggle { toast("The flashlight isn't available") }
             BuiltIn.FOCUS_TIMER -> open(
                 Intent(AlarmClock.ACTION_SET_TIMER)
@@ -946,6 +998,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             Setting.Choice("Theme", if (config.theme == ThemeMode.DARK) "Dark" else "Light") {
                 edit { it.copy(theme = if (it.theme == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK, textColor = null) }
             },
+            Setting.Choice("Background", if (config.wallpaper) "Wallpaper" else "Solid") { edit { it.copy(wallpaper = !it.wallpaper) } },
             Setting.Choice("Accent", accentName(config.accent)) { chooseAccent() },
             Setting.Choice("Text colour", config.textColor?.let { "#%06X".format(it and 0xFFFFFF) } ?: "Theme") { chooseTextColor() },
             toggle("High contrast", config.highContrast) { it.copy(highContrast = !it.highContrast) },
@@ -1002,6 +1055,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             Setting.Choice("Notes app", notesEntry()?.label ?: "Not installed") { chooseNotesApp() },
             Setting.Heading("Dashboard"),
             Setting.Choice("Sections", "${config.sections.size}") { chooseSections() },
+            Setting.Choice("Screen time", if (usesWellbeing()) "Digital Wellbeing" else "Measured by Glance") { chooseScreenTimeSource() },
             Setting.Heading("Calendar"),
             Setting.Choice("Calendar events", if (config.calendarEnabled) "On" else "Off") {
                 if (config.calendarEnabled) edit { it.copy(calendarEnabled = false) } else enableCalendar()
@@ -1197,6 +1251,11 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     @Deprecated("Deprecated in the framework without a non-AndroidX replacement")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQUEST_WIDGET) {
+            app.wellbeing.finishConnecting()
+            refreshDashboard()
+            return
+        }
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) return
         if (requestCode == REQUEST_REPORT) writeFile(uri, pendingReport, "Report saved")
@@ -1282,6 +1341,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         const val REQUEST_IMPORT = 2
         const val REQUEST_CALENDAR = 3
         const val REQUEST_REPORT = 4
+        const val REQUEST_WIDGET = 5
         const val MIN_FRAMES = 30
 
         /** Android limits what one app can hand to another in a message. */

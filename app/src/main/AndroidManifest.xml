@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Used only by the Weather and GitHub sections, which are off by default. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Has no effect until the user grants usage access in system settings. -->
+    <!-- Used only when Glance measures screen time itself. Has no effect until the user grants usage access in system settings. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -17,6 +17,7 @@
     <!-- Sees launchable apps without QUERY_ALL_PACKAGES. -->
     <queries>
         <package android:name="com.budget.tracker_app" />
+        <package android:name="com.google.android.apps.wellbeing" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -14,6 +14,9 @@ Last updated: 2026-12-24. All eight phases are built. What remains needs the own
 
 - **Diagnostics (0.2.0).** Local record of start time, slow frames, slow work, errors, crashes and freezes, with a report to save or share. Checked with a real crash and a real freeze.
 
+- **0.2.1.** Wallpaper on by default, also after updating; dimming fades around Recents; Background in the main settings list.
+- **0.2.2.** "Open Cashew" works; screen time is read from the Digital Wellbeing widget (no usage access) or measured by Glance, as chosen. Swipes survive a slow frame: drags are measured from touch-down to lift.
+
 Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 
 ## Not tested

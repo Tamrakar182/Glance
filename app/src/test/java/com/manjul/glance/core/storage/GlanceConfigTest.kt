@@ -17,12 +17,12 @@ class GlanceConfigTest {
             favourites = listOf(key), aliases = mapOf(key to "Näme \"q\""),
             theme = ThemeMode.LIGHT, accent = 0xFF112233.toInt(), systemFont = true, homeAlign = Align.RIGHT,
             drawerAlign = Align.CENTER, homeTextSp = 40, homeWeight = 300, homeSpacingDp = 20,
-            homePosition = VerticalPosition.TOP, wallpaper = true, wallpaperDim = 70, fastScroller = true,
+            homePosition = VerticalPosition.TOP, wallpaper = false, wallpaperDim = 70, fastScroller = true,
             doubleTap = DoubleTapAction.NONE, longPressMs = 600, drawerTextSp = 20, showClock = false, showDate = false,
             showBattery = true, showStatusBar = false, autoLaunchSingleResult = true, haptics = false, calendarEnabled = true,
             showNextEvent = false, hiddenCalendars = setOf(3, 9), currency = "USD", categories = listOf("A", "B"),
             accounts = emptyList(), presets = listOf(Preset("Tea", null, "30.5"), Preset("Bus", "Transport")),
-            cashewInstant = true, trustedCashewSigner = "ab",
+            screenTimeInGlance = true, cashewInstant = true, trustedCashewSigner = "ab",
             wheel = WheelAction.DEFAULTS.reversed(), wheelRadiusDp = 140, focusMinutes = 50, notesApp = key,
             sections = listOf(Section.BATTERY, Section.TODAY), collapsedSections = setOf(Section.TODAY),
             city = City("Kathmandu", "Nepal", "27.70", "85.32"), githubUser = "octocat",
@@ -45,6 +45,11 @@ class GlanceConfigTest {
         assertEquals(listOf(AppKey("com.a", "M", 0)), config.favourites)
         assertEquals(ThemeMode.DARK, config.theme)
         assertEquals(44, config.homeTextSp)
+    }
+
+    @Test fun oldSolidDefaultBecomesTheWallpaper() {
+        assertEquals(true, GlanceConfig.fromJson("""{"version":1,"wallpaper":false}""")!!.wallpaper)
+        assertEquals(false, GlanceConfig.fromJson("""{"version":1,"showWallpaper":false}""")!!.wallpaper)
     }
 
     @Test fun importedPlaceAndUserCannotBendAWebAddress() {

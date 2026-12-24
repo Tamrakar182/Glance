@@ -8,6 +8,7 @@
 - Names match exactly, then case-insensitively, then as a substring.
 - Values are URL-decoded twice, so a literal `%` must be encoded twice.
 - Links are ignored before onboarding is finished, and within 350 ms of the previous link.
+- Its launcher activity lacks `CATEGORY_DEFAULT`, so it is opened with `getLaunchIntentForPackage`; an implicit intent never finds it.
 - No result is returned, so Glance can never claim a transaction was saved.
 - No broadcast receiver for creating transactions exists.
 - Glance sends only to a Cashew signed by its developer (Play or GitHub certificate); any other signer needs the user's agreement once.
@@ -28,6 +29,11 @@
 - Sending uses `ACTION_SEND` to the chosen app, Google Keep by default, else the share sheet. Glance never says a sent note was saved.
 
 ## Screen time
+- Two sources, chosen in Settings or by holding the heading.
+- **Digital Wellbeing** (default where installed): Glance hosts its screen time widget off screen and reads `total_screen_time`, `appN_name` and `appN_time` by resource name. Android asks once; no usage access. Checked with version 1.39 on API 37.
+- It gives today's total and up to three apps, in Digital Wellbeing's own words. No history. Glance presses the widget's refresh button at most once a minute while the dashboard is open.
+- If an update renames those parts, the section falls back to a row that opens Digital Wellbeing (`.action.APP_USAGE_DASHBOARD`, else `.action.HOME`; neither is documented by Google).
+- **Measured by Glance** needs usage access and works as follows.
 - Computed from `UsageEvents`, not from Android's daily totals, whose buckets do not follow local midnight.
 - An app counts while its activity is the last one resumed and the screen is on. One app at a time, split at local midnight.
 - Home screens, Glance included, are left out, so the total can be lower than Digital Wellbeing's.

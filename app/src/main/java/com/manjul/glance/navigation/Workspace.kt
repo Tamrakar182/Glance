@@ -110,6 +110,57 @@ class Workspace(
         settings.visibility = GONE
     }
 
+    // Backdrop
+
+    private var backdrop = 0
+    private var dim = Fade(0f)
+    private var entrance = Fade(1f)
+
+    /** The colour behind every surface. Over a wallpaper it is translucent, and lifts whenever Glance loses focus. */
+    fun setBackdrop(color: Int) {
+        backdrop = color
+        applyBackdrop()
+    }
+
+    /**
+     * Opening Recents shrinks this whole window. A dimmed window would show as a dark card over the wallpaper,
+     * so the dimming goes away first and comes back with the focus.
+     */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        fade(dim, if (hasWindowFocus) 1f else 0f)
+    }
+
+    /** Home fades in over the wallpaper when coming back, instead of appearing at once. */
+    fun returned() {
+        if (backdrop ushr 24 == 0xFF) return
+        entrance.value = 0f
+        fade(entrance, 1f)
+    }
+
+    private fun fade(which: Fade, target: Float) {
+        which.target = target
+        if (FrameLoop.animationsEnabled) loop.start() else which.value = target
+        applyBackdrop()
+    }
+
+    private fun applyBackdrop() {
+        val alpha = backdrop ushr 24
+        val shown = if (alpha == 0xFF) alpha else (alpha * dim.value).toInt()
+        setBackgroundColor((backdrop and 0x00FFFFFF) or (shown shl 24))
+        home.alpha = entrance.value
+    }
+
+    private class Fade(var value: Float) {
+        var target = value
+        val isRunning get() = value != target
+
+        fun advance(seconds: Float) {
+            val step = seconds / FADE_SECONDS
+            value = if (value < target) minOf(target, value + step) else maxOf(target, value - step)
+        }
+    }
+
     // Navigation
 
     fun openDrawer(search: Boolean, startVelocity: Float = 0f) {
@@ -309,11 +360,17 @@ class Workspace(
             pageSpring.advance(seconds)
             applyPages()
         }
+        if (dim.isRunning || entrance.isRunning) {
+            dim.advance(seconds)
+            entrance.advance(seconds)
+            applyBackdrop()
+        }
         return isMoving
     }
 
     private val isMoving: Boolean
-        get() = drawerSpring.isRunning || pullSpring.isRunning || customizeSpring.isRunning || pageSpring.isRunning
+        get() = drawerSpring.isRunning || pullSpring.isRunning || customizeSpring.isRunning || pageSpring.isRunning ||
+            dim.isRunning || entrance.isRunning
 
     private fun applyDrawer() {
         drawer.translationY = drawerSpring.value.coerceAtLeast(0f)
@@ -369,7 +426,17 @@ class Workspace(
                 }
                 return decide(event)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> end()
+            MotionEvent.ACTION_UP -> {
+                // A quick swipe during a slow frame can arrive as nothing but its start and end.
+                velocity?.addMovement(event)
+                if (decide(event)) {
+                    follow(event)
+                    release(cancelled = false)
+                    return true
+                }
+                end()
+            }
+            MotionEvent.ACTION_CANCEL -> end()
         }
         return false
     }
@@ -384,7 +451,11 @@ class Workspace(
         velocity?.addMovement(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (drag != Drag.NONE || decide(event)) follow(event)
-            MotionEvent.ACTION_UP -> release(cancelled = false)
+            MotionEvent.ACTION_UP -> {
+                // After a slow frame the finger can be far from the last move that arrived.
+                if (drag != Drag.NONE || decide(event)) follow(event)
+                release(cancelled = false)
+            }
             MotionEvent.ACTION_CANCEL -> release(cancelled = true)
         }
         return true
@@ -425,8 +496,9 @@ class Workspace(
 
     private fun grab(kind: Drag, event: MotionEvent) {
         drag = kind
-        grabY = event.y
-        grabX = event.x
+        // Measured from where the finger went down, so a slow frame at the start costs no distance.
+        grabY = startY + (event.y - startY).coerceIn(-slop, slop)
+        grabX = startX + (event.x - startX).coerceIn(-slop, slop)
         if (kind == Drag.DRAWER) {
             if (drawer.visibility != VISIBLE) {
                 drawerSpring.snapTo(height.toFloat())
@@ -551,7 +623,7 @@ class Workspace(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (drag != Drag.NONE) return
-        loop.stop()
+        if (!dim.isRunning && !entrance.isRunning) loop.stop()
         pullSpring.snapTo(0f)
         home.translationY = 0f
         drawerSpring.snapTo(if (isDrawerOpen) 0f else h.toFloat())
@@ -562,6 +634,7 @@ class Workspace(
 
     private companion object {
         const val FLICK_DP = 400f
+        const val FADE_SECONDS = 0.16f
         const val BACK_PREVIEW = 0.12f
         const val PAGE_EDGE_RESISTANCE = 0.25f
         const val PULL_LIMIT_DP = 120f

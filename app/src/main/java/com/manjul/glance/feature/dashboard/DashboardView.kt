@@ -24,6 +24,7 @@ import com.manjul.glance.integration.github.GitHubState
 import com.manjul.glance.integration.network.CachedSource
 import com.manjul.glance.integration.screentime.DayUsage
 import com.manjul.glance.integration.screentime.ScreenTime
+import com.manjul.glance.integration.screentime.WellbeingReading
 import com.manjul.glance.integration.weather.Forecast
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,6 +40,10 @@ class DashboardState(
     val agenda: Agenda?,
     val calendarPermitted: Boolean,
     val notes: List<Note>,
+    /** Screen time is left to Digital Wellbeing. */
+    val usesWellbeing: Boolean,
+    val wellbeingConnected: Boolean,
+    val wellbeing: WellbeingReading?,
     val usagePermitted: Boolean,
     val week: List<DayUsage>?,
     val battery: BatteryState?,
@@ -55,7 +60,8 @@ class DashboardView(context: Context, private val type: Type, private val action
         fun createEvent()
         fun openCalendar()
         fun enableCalendar()
-        fun enableScreenTime()
+        fun openWellbeing()
+        fun chooseScreenTimeSource()
         fun quickNote()
         fun showNote(note: Note)
         fun toggleSection(section: Section)
@@ -198,8 +204,30 @@ class DashboardView(context: Context, private val type: Type, private val action
         return action("Write a note", y, detail, nextId++, actions::quickNote)
     }
 
+    private fun layoutWellbeing(state: DashboardState, top: Float): Float {
+        if (!state.wellbeingConnected) return action("Show screen time", top, body, nextId++, actions::chooseScreenTimeSource)
+        val reading = state.wellbeing ?: return action("Open Digital Wellbeing", top, body, nextId++, actions::openWellbeing)
+        val spoken = listOf(reading.spokenTotal) + reading.apps.map { (name, time) -> "$name $time" }
+        val target = Target(nextId++, "${spoken.joinToString(", ")}. Open Digital Wellbeing", onTap = actions::openWellbeing)
+        var y = text(reading.total, top + dp(8), figure, target)
+        y = text("Today, from Digital Wellbeing", y, detail, target)
+        if (reading.apps.isNotEmpty()) y += dp(12)
+        for ((name, time) in reading.apps) y = appRow(name, time, y, target)
+        target.place(left, top, right, y)
+        return y
+    }
+
+    private fun appRow(name: String, time: String, top: Float, target: Target?): Float {
+        val timeWidth = detail.measureText(time)
+        val baseline = top + dp(6) - body.ascent()
+        texts += Text(body.fit(name, right - left - timeWidth - dp(16)), left, baseline, body, target)
+        texts += Text(time, right - timeWidth, baseline, detail, target)
+        return top + body.lineHeight + dp(12)
+    }
+
     private fun layoutScreenTime(state: DashboardState, locale: Locale, top: Float): Float {
-        if (!state.usagePermitted) return action("Show screen time", top, body, nextId++, actions::enableScreenTime)
+        if (state.usesWellbeing) return layoutWellbeing(state, top)
+        if (!state.usagePermitted) return action("Show screen time", top, body, nextId++, actions::chooseScreenTimeSource)
         val week = state.week ?: return top
         val today = week.last()
         val earlier = week.dropLast(1).filter { it.total > 0 }
@@ -230,12 +258,7 @@ class DashboardView(context: Context, private val type: Type, private val action
         y += dp(12)
         for ((packageName, time) in today.perApp.entries.sortedByDescending { it.value }.take(TOP_APPS)) {
             if (time < 60_000) break
-            val label = ScreenTime.format(time)
-            val labelWidth = detail.measureText(label)
-            val baseline = y + dp(6) - body.ascent()
-            texts += Text(body.fit(state.appName(packageName), right - left - labelWidth - dp(16)), left, baseline, body, null)
-            texts += Text(label, right - labelWidth, baseline, detail, null)
-            y += body.lineHeight + dp(12)
+            y = appRow(state.appName(packageName), ScreenTime.format(time), y, null)
         }
         return y
     }

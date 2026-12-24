@@ -30,7 +30,7 @@ data class GlanceConfig(
     val homeWeight: Int = 500,
     val homeSpacingDp: Int = 14,
     val homePosition: VerticalPosition = VerticalPosition.BOTTOM,
-    val wallpaper: Boolean = false,
+    val wallpaper: Boolean = true,
     val wallpaperDim: Int = 40,
     val fastScroller: Boolean = false,
     val doubleTap: DoubleTapAction = DoubleTapAction.SEARCH,
@@ -58,6 +58,8 @@ data class GlanceConfig(
     /** Null means Google Keep. */
     val notesApp: AppKey? = null,
     val sections: List<Section> = Section.DEFAULTS,
+    /** False reads the Digital Wellbeing widget, which needs no permission. True needs usage access. */
+    val screenTimeInGlance: Boolean = false,
     val collapsedSections: Set<Section> = emptySet(),
     val city: City? = null,
     val githubUser: String = "",
@@ -85,7 +87,7 @@ data class GlanceConfig(
         put("homeWeight", homeWeight)
         put("homeSpacingDp", homeSpacingDp)
         put("homePosition", homePosition.name)
-        put("wallpaper", wallpaper)
+        put("showWallpaper", wallpaper)
         put("wallpaperDim", wallpaperDim)
         put("fastScroller", fastScroller)
         put("doubleTap", doubleTap.name)
@@ -113,6 +115,7 @@ data class GlanceConfig(
         put("focusMinutes", focusMinutes)
         put("notesApp", notesApp?.encode())
         put("sections", JSONArray(sections.map { it.name }))
+        put("screenTimeInGlance", screenTimeInGlance)
         put("collapsedSections", JSONArray(collapsedSections.map { it.name }))
         put("city", city?.let {
             JSONObject().put("name", it.name).put("region", it.region).put("lat", it.latitude).put("lon", it.longitude)
@@ -176,7 +179,8 @@ data class GlanceConfig(
                 homeWeight = json.optInt("homeWeight", base.homeWeight).coerceIn(WEIGHT_RANGE),
                 homeSpacingDp = json.optInt("homeSpacingDp", base.homeSpacingDp).coerceIn(SPACING_RANGE),
                 homePosition = json.enum("homePosition", base.homePosition),
-                wallpaper = json.optBoolean("wallpaper", base.wallpaper),
+                // Until 0.2.0 this was "wallpaper", saved as false for everyone who never chose; that value is ignored.
+                wallpaper = json.optBoolean("showWallpaper", base.wallpaper),
                 wallpaperDim = json.optInt("wallpaperDim", base.wallpaperDim).coerceIn(DIM_RANGE),
                 fastScroller = json.optBoolean("fastScroller", base.fastScroller),
                 doubleTap = json.enum("doubleTap", base.doubleTap),
@@ -203,6 +207,7 @@ data class GlanceConfig(
                 wheelRadiusDp = json.optInt("wheelRadiusDp", base.wheelRadiusDp).coerceIn(WHEEL_RADIUS_RANGE),
                 focusMinutes = json.optInt("focusMinutes", base.focusMinutes).coerceIn(FOCUS_RANGE),
                 notesApp = AppKey.parse(json.optString("notesApp")),
+                screenTimeInGlance = json.optBoolean("screenTimeInGlance", base.screenTimeInGlance),
                 sections = json.optJSONArray("sections")?.let(::sections) ?: base.sections,
                 collapsedSections = json.optJSONArray("collapsedSections")?.let(::sections).orEmpty().toSet(),
                 city = json.optJSONObject("city")?.let(::city),
