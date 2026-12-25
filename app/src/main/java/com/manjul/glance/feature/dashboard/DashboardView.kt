@@ -68,6 +68,7 @@ class DashboardView(context: Context, private val type: Type, private val action
         fun showSectionMenu(section: Section)
         fun chooseSections()
         fun chooseCity()
+        fun openWeatherSource()
         fun setUpGitHub()
         fun openGitHub()
     }
@@ -312,7 +313,8 @@ class DashboardView(context: Context, private val type: Type, private val action
             texts += Text(range, right - rangeWidth, baseline, detail, null)
             y += body.lineHeight + dp(12)
         }
-        return text("Weather by Open-Meteo${age(source)}", y + dp(8), detail, null) + dp(8)
+        // Its licence asks for a link next to the data, not only a name.
+        return action("Weather data by Open-Meteo.com${age(source)}", y, detail, nextId++, actions::openWeatherSource)
     }
 
     private fun layoutGitHub(state: DashboardState, top: Float): Float {

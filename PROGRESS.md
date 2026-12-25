@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-24. All eight phases are built. What remains needs the owner's phone or the owner's answers.
+Last updated: 2026-12-25. All eight phases are built. What remains needs the owner's phone or the owner's answers.
 
 ## Done
 - **0–1.** Home, favourites, drawer, search, menus, rename, settings, install/remove handling, HOME role.
@@ -17,6 +17,8 @@ Last updated: 2026-12-24. All eight phases are built. What remains needs the own
 - **0.2.1.** Wallpaper on by default, also after updating; dimming fades around Recents; Background in the main settings list.
 - **0.2.2.** "Open Cashew" works; screen time is read from the Digital Wellbeing widget (no usage access) or measured by Glance, as chosen. Swipes survive a slow frame: drags are measured from touch-down to lift.
 
+- **0.3.0, public release.** MIT licence, Settings → Licences, linked Open-Meteo credit, README with screenshots, privacy page, CI and a signed release workflow. Signing was tried locally with a throwaway key; the workflows have not run on GitHub yet.
+
 Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 
 ## Not tested
@@ -32,5 +34,6 @@ Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 - Which Cashew version is on the phone, and the exact account and category names in it?
 
 ## Next steps
+0. Create the release key and secrets (`docs/RELEASING.md`), then tag `v0.3.0`.
 1. Install on the phone and use it for a day.
 2. Save the diagnostics report from Settings. Use its frame times and cold start to decide whether a baseline profile is worth adding.

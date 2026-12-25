@@ -13,3 +13,5 @@
 - **Wallpaper on by default.** Recents and system animations always show it, so a solid Home looked like a black card in front of it. Solid is one tap away in Settings.
 - **Favourites start empty.** Glance does not guess which apps matter.
 - **Bundled typeface by default.** The question was left open in the plan; the system font is one tap away.
+- **MIT for the code.** Chosen by the owner. The typeface keeps its own licence, and no GPL code may be copied in.
+- **Licences are written by hand.** Three bundled works do not justify a licence plugin; `CreditsTest` keeps the app and `THIRD_PARTY_NOTICES.md` in step.

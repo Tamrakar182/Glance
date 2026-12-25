@@ -10,6 +10,7 @@ import com.manjul.glance.core.theme.Palette
 import com.manjul.glance.core.typography.Type
 import com.manjul.glance.core.typography.fit
 import com.manjul.glance.core.typography.lineHeight
+import com.manjul.glance.core.typography.wrap
 
 /** One line of settings. Tapping it runs [onTap]; [value] shows the current state. */
 sealed class Setting(val label: String) {
@@ -17,6 +18,8 @@ sealed class Setting(val label: String) {
     class Choice(label: String, val value: String, val onHold: (() -> Unit)? = null, val onTap: () -> Unit) : Setting(label)
     /** Something to read, not to change. */
     class Info(label: String, val value: String) : Setting(label)
+    /** Text of any length, wrapped. */
+    class Paragraph(text: String) : Setting(text)
     class Stepper(label: String, val value: String, val onStep: (Int) -> Unit) : Setting(label)
 }
 
@@ -53,6 +56,7 @@ class SettingsView(context: Context, private val type: Type, private val close: 
         val heading = type.paint(13f, 600, if (palette.isDark) palette.accent else palette.primary)
         val label = type.paint(20f, 450, palette.primary)
         val value = type.paint(17f, 450, palette.secondary)
+        val body = type.paint(15f, 450, palette.secondary)
         val symbol = type.paint(26f, 400, palette.primary)
         val tops = ArrayList<Float>()
 
@@ -72,6 +76,17 @@ class SettingsView(context: Context, private val type: Type, private val close: 
                 texts += Text(setting.label, left, y - heading.ascent(), heading, null)
                 y += heading.lineHeight + dp(8)
                 tops += y
+                continue
+            }
+            if (setting is Setting.Paragraph) {
+                val start = y + dp(8)
+                y = start
+                for (part in body.wrap(setting.label, right - left)) {
+                    texts += Text(part, left, y - body.ascent(), body, null)
+                    y += body.lineHeight
+                }
+                Target(id, setting.label).place(left, start, right, y)
+                y += dp(8)
                 continue
             }
             val labelBaseline = y + (row - label.lineHeight) / 2 - label.ascent()
@@ -107,7 +122,7 @@ class SettingsView(context: Context, private val type: Type, private val close: 
                     texts += Text(label.fit(setting.label, right - left - shownWidth - dp(12)), left, labelBaseline, label, null)
                     texts += Text(shown, right - shownWidth, labelBaseline, value, null)
                 }
-                is Setting.Heading -> Unit
+                is Setting.Heading, is Setting.Paragraph -> Unit
             }
             y += row
         }

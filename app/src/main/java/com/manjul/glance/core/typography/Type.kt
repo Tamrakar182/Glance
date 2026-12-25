@@ -87,5 +87,22 @@ class Type(private val context: Context, io: Executor) {
 
 val Paint.lineHeight: Float get() = descent() - ascent()
 
+/** Splits [text] into lines no wider than [width], at spaces where there are any. */
+fun TextPaint.wrap(text: String, width: Float): List<String> {
+    val lines = ArrayList<String>()
+    var from = 0
+    while (from < text.length) {
+        var count = breakText(text, from, text.length, true, width, null).coerceAtLeast(1)
+        if (from + count < text.length) {
+            val space = text.lastIndexOf(' ', from + count)
+            if (space > from) count = space - from
+        }
+        lines += text.substring(from, from + count)
+        from += count
+        while (from < text.length && text[from] == ' ') from++
+    }
+    return lines
+}
+
 fun TextPaint.fit(text: String, width: Float): String =
     if (measureText(text) <= width) text else TextUtils.ellipsize(text, this, width, TextUtils.TruncateAt.END).toString()

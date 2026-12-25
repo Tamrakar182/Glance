@@ -1,8 +1,28 @@
 # Glance
 
-A typography-first Android launcher, written in Kotlin and drawn entirely on Canvas. It has no runtime dependencies beyond the Kotlin standard library.
+[![CI](https://github.com/Tamrakar182/Glance/actions/workflows/ci.yml/badge.svg)](https://github.com/Tamrakar182/Glance/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-DFFF00)](LICENSE)
+![Android 10+](https://img.shields.io/badge/Android-10%2B-lightgrey)
 
-**Status:** version 0.2.0. All planned features are built and tested on emulators (API 29 and 37), but not yet on a real phone. See [PROGRESS.md](PROGRESS.md).
+A typography-first Android launcher, written in Kotlin and drawn entirely on Canvas. No icons, no ads, no tracking, and no runtime dependencies beyond the Kotlin standard library. The APK is under 500 KB.
+
+| Home | Dashboard | App drawer |
+| :---: | :---: | :---: |
+| <img src="docs/images/home.png" width="250" alt="Home: a large clock, the date, the next event and six app names as plain text"> | <img src="docs/images/dashboard.png" width="250" alt="Dashboard: events for today and tomorrow, a note and the weather"> | <img src="docs/images/drawer.png" width="250" alt="App drawer: an alphabetical list of app names with a search field"> |
+| **Action Wheel** | **Pocket** | **Light theme** |
+| <img src="docs/images/wheel.png" width="250" alt="Action Wheel: eight actions in a circle around the finger, with New event selected"> | <img src="docs/images/pocket.png" width="250" alt="Pocket: an amount, categories, accounts and a number pad"> | <img src="docs/images/light.png" width="250" alt="Home in the light theme"> |
+
+<sub>Taken on an emulator. The events, note and amount are examples; the weather is real.</sub>
+
+**Status:** early. It is tested on emulators with Android 10 and Android 17 (API 29 and 37), but not yet on a real phone. See [PROGRESS.md](PROGRESS.md) and the [changelog](CHANGELOG.md).
+
+## Install
+
+Download `glance-<version>.apk` from [Releases](https://github.com/Tamrakar182/Glance/releases) and open it on a phone with Android 10 or later. If no release is listed yet, [build it yourself](#build).
+
+Then tap **Set as default launcher** on Home. To go back, choose another home app in Android's settings.
+
+`SHA256SUMS` in each release holds the checksums.
 
 ## What it does
 
@@ -34,12 +54,21 @@ Everything can also be reached with TalkBack or a keyboard.
 
 - No ads and no analytics. Diagnostics stay on the phone unless you save or share a report.
 - The network is used only by Weather (Open-Meteo) and GitHub, both off by default.
-- Calendar access is read-only and requested only when you turn events on. Screen time needs usage access, which you grant in system settings.
 - No accessibility service, device admin or `QUERY_ALL_PACKAGES`.
+
+[PRIVACY.md](PRIVACY.md) lists what is stored, what is sent and to whom.
+
+| Permission | Why |
+| --- | --- |
+| Calendar (read) | Shows your events. Asked for only when you turn events on. |
+| Usage access | Only if Glance measures screen time itself. You grant it in Android's settings. |
+| Internet | Only for Weather and GitHub. |
+| Set alarm | Opens your alarms when you tap the clock. |
+| Request uninstall | Starts Android's own uninstall dialog from the app menu. |
 
 ## Build
 
-You need the Android SDK with API 37. Glance runs on Android 10 (API 29) and later.
+You need JDK 17 or later and the Android SDK with API 37. Gradle downloads the JDK it runs on. Glance runs on Android 10 (API 29) and later.
 
 ```sh
 ./gradlew :app:assembleDebug
@@ -54,7 +83,7 @@ Unit tests and lint:
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-`./gradlew :app:assembleRelease` builds a minified APK, which is unsigned and must be signed before it can be installed.
+`./gradlew :app:assembleRelease` builds a minified APK, which stays unsigned until you add a key. [Releasing](docs/RELEASING.md) explains signing and publishing.
 
 ## Documentation
 
@@ -66,9 +95,16 @@ Unit tests and lint:
 - [Integrations](docs/INTEGRATIONS.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Releasing](docs/RELEASING.md)
 
-Working on the code? Start with [CLAUDE.md](CLAUDE.md) for the project's constraints and conventions.
+## Contributing
 
-## Credits
+Bug reports and fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; the scope is small on purpose.
 
-The typeface is Hanken Grotesk, under the [SIL Open Font License](app/src/main/assets/fonts/OFL.txt).
+## Licence
+
+Glance is under the [MIT License](LICENSE).
+
+It ships the [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) typeface (SIL Open Font License 1.1) and the [Kotlin](https://kotlinlang.org) standard library (Apache License 2.0). [Weather data by Open-Meteo.com](https://open-meteo.com/) and place names from [GeoNames](https://www.geonames.org) are under CC BY 4.0. Details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and in the app under Settings, Licences.
+
+Glance is not affiliated with Cashew, GitHub or Google.

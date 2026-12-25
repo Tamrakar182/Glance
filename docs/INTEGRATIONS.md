@@ -48,6 +48,7 @@
 - Hidden by default. `OnlineSections`, its thread and its files are not created until a city or user is set.
 - Fetched only while the dashboard is visible: weather after 30 minutes, GitHub after 60, retries at most once a minute. Cached results show at once.
 - Weather: Open-Meteo, no key. It receives a city name while searching, then coordinates rounded to about a kilometre. No location permission.
+- Open-Meteo's data is CC BY 4.0 and must have a link next to it, so the credit line under the forecast opens its site. The free service is for non-commercial use only.
 - GitHub: public events without an account. The contribution map needs a token; one without any permissions is enough.
 - The token is encrypted with an Android Keystore key, is not exported, and is never sent through a redirect.
 - Requests are HTTPS only and carry a generic client name.

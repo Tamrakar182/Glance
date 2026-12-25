@@ -61,6 +61,8 @@ import com.manjul.glance.feature.pocket.Amount
 import com.manjul.glance.feature.pocket.Draft
 import com.manjul.glance.feature.pocket.PocketView
 import com.manjul.glance.feature.pocket.Preset
+import com.manjul.glance.feature.settings.Credit
+import com.manjul.glance.feature.settings.Credits
 import com.manjul.glance.feature.settings.Setting
 import com.manjul.glance.feature.settings.SettingsView
 import com.manjul.glance.integration.battery.BatteryState
@@ -71,6 +73,7 @@ import com.manjul.glance.integration.launcher.AppKey
 import com.manjul.glance.integration.system.Flashlight
 import com.manjul.glance.navigation.Workspace
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.time.ZoneId
 
@@ -96,8 +99,10 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private var frameWatcher: Diagnostics.FrameWatcher? = null
     private var homeSeen = false
 
-    /** Set while settings show the diagnostics page instead of the usual list. */
-    private var diagnostics: DiagnosticLog? = null
+    /** A page inside settings. Going back leads to [parent], or to the usual list. */
+    private class Page(val title: String, val parent: Page?, val settings: () -> List<Setting>)
+
+    private var page: Page? = null
     private var pendingReport = ""
 
     /** Delivered only while the screen is on, so the clock costs nothing otherwise. */
@@ -120,14 +125,14 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         pocket = PocketView(this, app.type, this)
         app.dataListener = this
         drawer = DrawerView(this, app.type, this)
-        settings = SettingsView(this, app.type) { if (!leaveDiagnostics()) workspace.closeSettings() }
+        settings = SettingsView(this, app.type) { if (!leavePage()) workspace.closeSettings() }
         sheet = Sheet(this, app.type)
         val wheel = WheelView(this, app.type, ::runWheelAction, { workspace.openSettings() }) { workspace.onWheelClosed() }
         workspace = Workspace(this, home, dashboard, pocket, drawer, settings, wheel, sheet)
         palette = Palette.of(app.config.current)
         workspace.onCustomize = { showSettings() }
-        workspace.onSettingsBack = ::leaveDiagnostics
-        workspace.onSettingsClosed = { leaveDiagnostics() }
+        workspace.onSettingsBack = ::leavePage
+        workspace.onSettingsClosed = { page = null }
         frameWatcher = Diagnostics.FrameWatcher(this) { workspace.showing }
         workspace.onDashboardShown = ::refreshDashboard
         workspace.onSwipeDown = { runGesture(app.config.current.swipeDown) }
@@ -331,8 +336,8 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun showSettings() {
         val config = app.config.current
-        diagnostics?.let {
-            settings.show("Diagnostics", diagnosticsSettings(it), palette, config.haptics)
+        page?.let {
+            settings.show(it.title, it.settings(), palette, config.haptics)
             return
         }
         val items = if (workspace.isCustomizing) customizeSettings(config) else settingsFor(config)
@@ -677,9 +682,9 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         SheetItem("Close") {},
     ))
 
-    override fun openGitHub() = open(
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${app.config.current.githubUser}")), "No browser found",
-    )
+    override fun openWeatherSource() = openWeb("https://open-meteo.com/")
+
+    override fun openGitHub() = openWeb("https://github.com/${app.config.current.githubUser}")
 
     override fun toggleSection(section: Section) = edit {
         it.copy(collapsedSections = if (section in it.collapsedSections) it.collapsedSections - section else it.collapsedSections + section)
@@ -1091,6 +1096,9 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             Setting.Choice("Import settings", "") { importSettings() },
             Setting.Choice("Default launcher", "") { chooseDefaultLauncher() },
             Setting.Choice("Reset settings", "") { confirmReset() },
+            Setting.Heading("About"),
+            Setting.Choice("Source code", "GitHub") { openWeb(Credits.SOURCE) },
+            Setting.Choice("Licences", "") { openLicences() },
             Setting.Choice("Version", BuildConfig.VERSION_NAME, if (BuildConfig.DEBUG) ::showDeveloperMenu else null) {
                 openOwnAppInfo()
             },
@@ -1099,19 +1107,54 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun openDiagnostics() = Diagnostics.read(this) { log, report ->
         if (!workspace.isSettingsOpen || workspace.isCustomizing) return@read
-        diagnostics = log
         pendingReport = report
+        showPage(Page("Diagnostics", null) { diagnosticsSettings(log) })
+    }
+
+    private fun showPage(next: Page?) {
+        page = next
         settings.scrollToTop()
         showSettings()
     }
 
-    private fun leaveDiagnostics(): Boolean {
-        if (diagnostics == null) return false
-        diagnostics = null
-        settings.scrollToTop()
-        showSettings()
+    private fun leavePage(): Boolean {
+        val current = page ?: return false
+        showPage(current.parent)
         return true
     }
+
+    private fun openLicences() {
+        lateinit var list: Page
+        list = Page("Licences", null) {
+            buildList {
+                for (credit in Credits.all) {
+                    add(Setting.Heading(credit.name))
+                    add(Setting.Paragraph(credit.notice))
+                    credit.file?.let { file -> add(Setting.Choice(credit.licence, "Read") { openLicence(credit, file, list) }) }
+                        ?: add(Setting.Choice(credit.licence, "Open") { openWeb(credit.licenceUrl) })
+                    add(Setting.Choice("Website", "Open") { openWeb(credit.url) })
+                }
+            }
+        }
+        showPage(list)
+    }
+
+    private fun openLicence(credit: Credit, file: String, list: Page) = app.io.execute {
+        val paragraphs = try {
+            Credits.paragraphs(assets.open(file).use { it.readBytes().toString(Charsets.UTF_8) })
+        } catch (e: IOException) {
+            Diagnostics.problem("licence.read", e)
+            null
+        }
+        runOnUiThread {
+            // The user may have left while the file was being read.
+            if (page !== list) return@runOnUiThread
+            if (paragraphs == null) toast("The licence couldn't be read")
+            else showPage(Page("Licence", list) { listOf(Setting.Heading(credit.name)) + paragraphs.map(Setting::Paragraph) })
+        }
+    }
+
+    private fun openWeb(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser found")
 
     private fun diagnosticsSettings(log: DiagnosticLog): List<Setting> = buildList {
         val totals = log.totals()
