@@ -18,6 +18,7 @@ Last updated: 2026-12-25. All eight phases are built. What remains needs the own
 - **0.2.2.** "Open Cashew" works; screen time is read from the Digital Wellbeing widget (no usage access) or measured by Glance, as chosen. Swipes survive a slow frame: drags are measured from touch-down to lift.
 
 - **0.3.0, public release.** MIT licence, Settings → Licences, linked Open-Meteo credit, README with screenshots, privacy page, CI and a signed release workflow. Signing was tried locally with a throwaway key; the workflows have not run on GitHub yet.
+- **Debug name.** Debug builds are called "Glance Debug", to tell them from the release app beside them. They already had their own app ID.
 
 Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 

@@ -34,7 +34,7 @@
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Glance"
+        android:label="${label}"
         android:supportsRtl="true"
         android:theme="@style/Launcher">
         <activity

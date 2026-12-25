@@ -20,6 +20,7 @@ android {
 
     defaultConfig {
         applicationId = "com.manjul.glance"
+        manifestPlaceholders["label"] = "Glance"
         minSdk = 29
         targetSdk = 37
         versionCode = 5
@@ -38,7 +39,9 @@ android {
 
     buildTypes {
         debug {
+            // A separate app, so that development never touches the settings of the real one.
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["label"] = "Glance Debug"
         }
         release {
             signingConfig = signingConfigs.findByName("release")
