@@ -1,6 +1,6 @@
 # Releasing
 
-Pushing a tag such as `v0.3.0` makes GitHub build, test and sign that version and draft a release with the APK, its `mapping.txt` and checksums. Nothing is public until you publish the draft.
+Pushing a tag such as `v0.3.0` makes GitHub build, test and sign that version and publish a release with the APK, its `mapping.txt` and checksums. It is public as soon as the workflow finishes.
 
 ## Once: the signing key
 
@@ -36,8 +36,8 @@ APKs up to 0.2.2 were signed with a debug key. A phone that has one must uninsta
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. Add a `## <version>` section to `CHANGELOG.md`. It becomes the release notes.
-3. Commit, and wait for CI to pass.
+3. Commit, wait for CI to pass, and try the build on a phone.
 4. `git tag v<version>`, then `git push origin v<version>`.
-5. Install the drafted APK on a phone, then publish the draft.
+5. When the workflow finishes, check the release page.
 
 The workflow stops if the tag, `versionName` and changelog disagree, or if the key is missing.

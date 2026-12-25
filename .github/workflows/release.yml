@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v0.3.0 builds, signs and drafts a release. docs/RELEASING.md has the setup.
+# Pushing a tag such as v0.3.0 builds, signs and publishes a release. docs/RELEASING.md has the setup.
 on:
   push:
     tags: ["v*"]
@@ -65,11 +65,11 @@ jobs:
           "$apksigner" verify --print-certs "dist/glance-${TAG#v}.apk"
           (cd dist && sha256sum -- * > SHA256SUMS)
 
-      - name: Draft the release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$TAG" dist/* --draft --verify-tag --title "Glance ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+        run: gh release create "$TAG" dist/* --verify-tag --title "Glance ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Remove the signing key
         if: always()
