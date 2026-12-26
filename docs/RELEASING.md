@@ -28,6 +28,8 @@ keyAlias=glance
 keyPassword=...
 ```
 
+`storeFile` must be the full path; Gradle does not understand `~`.
+
 Use `--no-configuration-cache` with it, or Gradle keeps the passwords in `.gradle/configuration-cache`.
 
 APKs up to 0.2.2 were signed with a debug key. A phone that has one must uninstall it before the first real release; export the settings first.

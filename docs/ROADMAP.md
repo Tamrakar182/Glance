@@ -8,8 +8,8 @@
 - [x] 5 Action Wheel
 - [x] 6 Glance dashboard
 - [x] 7 Weather and GitHub
-- [ ] 8 Production readiness: built and tested on emulators; measurements on the phone are missing
+- [ ] 8 Production readiness: released, and in use on a phone. Not enough cold starts measured there yet
 
 ## Left out on purpose
 - Quick actions on Home. The Action Wheel does this without adding anything to look at.
-- Macrobenchmarks and a baseline profile. They only mean something once measured on the phone.
+- Macrobenchmarks and a baseline profile. The first report from the phone held one usable cold start, too few to decide.

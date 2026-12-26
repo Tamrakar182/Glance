@@ -22,10 +22,14 @@ One module, one activity, one root view.
 - The `cache` preferences hold app labels and recents and can be deleted at any time.
 
 - Stores outlive the activity and report through `GlanceApplication.dataListener`, which the activity clears when destroyed. `LauncherTest` checks that a recreated activity is freed.
+- `AppSet` lives in the configuration. Its `key` is an `AppKey` with the package `set`, so favourites and search treat it like an app; `MainActivity.launch` opens its list instead.
+- App changes are read per package. The whole list is read only at the start, when the language changes and when a work profile changes.
+- The calendar observer stays registered while Glance is off screen, but only notes that something changed.
+- `HomeView.batch` turns several changes into one layout.
 - The dashboard does nothing until it comes into view, and then reads only what its visible sections need.
 
 ## Debugging
-- `Inspector` shows frame times, redraws, touch targets and gesture paths, and can slow or stop animations or add 500 test apps. Hold the version in settings, debug builds only.
+- `Inspector` shows frame times, redraws, touch targets and gesture paths, and can slow or stop animations or add 500 test apps. Hold the version in Settings, About, debug builds only.
 - Every use sits behind `BuildConfig.DEBUG`; R8 leaves nothing of it in release.
 - Traces show `Glance layout` and `Glance draw` sections.
 

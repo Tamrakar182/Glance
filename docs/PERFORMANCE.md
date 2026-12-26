@@ -20,7 +20,7 @@ Release build signed with the debug key, on emulators on a Mac at 60 Hz. **These
 With diagnostics recording (0.2.0) the same script gave 114 and 109 ms cold starts, 6.0% and 4.3% janky frames and no idle frames, so recording has no measurable cost there. The APK grew to 460 KB.
 
 ## Diagnostics on the phone
-Settings, Diagnostics: "Speed, crashes and errors" shows a summary, and the full report can be saved or shared. Kept for 14 days in `no_backup/diagnostics/log.json`; it cannot reach the network by itself and is not in backups.
+Settings, System: "Speed, crashes and errors" shows a summary, and the full report can be saved or shared. Kept for 14 days in `no_backup/diagnostics/log.json`; it cannot reach the network by itself and is not in backups.
 
 - **Builds** are kept apart by version and install time, so a change can be compared with what came before it.
 - **Start**: process start until Home has drawn its apps. Only real cold starts count; one that takes over 15 s, or that is interrupted, was not in front of anybody. This is a little longer than what `am start -W` reports.
@@ -42,7 +42,7 @@ Nothing A142, Android 17, from the owner's report: 64,603 frames, about 0.2% slo
 ## Less repeated work, 2026-12-26
 The same script on the API 37 emulator, debug builds: ten returns to Home, a rotation, dark mode on and off, one app disabled and enabled. Counts carry over to a phone; times do not.
 
-| | 0.3.0 | after |
+| | 0.3.0 | 0.4.0 |
 | --- | --- | --- |
 | Reads of the whole app list | 7 | 1, and 2 of a single app |
 | Calendar queries | 11 | 1 |
@@ -51,7 +51,7 @@ The same script on the API 37 emulator, debug builds: ten returns to Home, a rot
 The Digital Wellbeing widget is built once per process (32 ms there); each later return to the dashboard took under 1 ms.
 
 ## Not measured
-Frame times at 120 Hz, cold start, and battery use on the phone. A baseline profile waits for those.
+The effect of 0.4.0 on the phone, enough cold starts to judge, and battery use. A baseline profile waits for those.
 
 ## Found and fixed
 - StrictMode showed the bundled font being read on the main thread at first layout. It now loads on the io thread.

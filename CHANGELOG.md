@@ -2,7 +2,7 @@
 
 The release workflow uses the section named after the version as the release notes.
 
-## Unreleased
+## 0.4.0
 
 - Sets of apps, such as Payments: open them from the Action Wheel, Home or search.
 - A set can offer to add an expense after one of its apps was opened.

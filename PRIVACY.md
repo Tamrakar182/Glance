@@ -4,16 +4,17 @@ Glance has no account, no ads, no analytics and no server of its own. Its develo
 
 ## Kept on your phone
 
-- Your settings: favourites, renamed apps, city, GitHub user name and so on.
+- Your settings: favourites, sets of apps, renamed apps, city, GitHub user name and so on.
 - Pinned notes and the expense you are typing in Pocket.
+- If you let a set offer an expense: which of its apps you opened last and when, until you answer or start an expense. It is ignored after an hour.
 - A list of installed apps and which you opened recently, to start and search faster.
 - Battery readings for the last 24 hours.
-- Diagnostics for the last 14 days: speed, crashes and errors, without app names, notes or amounts. You can turn this off or clear it in Settings.
+- Diagnostics for the last 14 days: speed, crashes and errors, and when each version was installed, without app names, notes or amounts. You can turn this off or clear it in Settings.
 - A GitHub token, if you add one, encrypted with a key that cannot leave the phone.
 
 Calendar events and screen time are read when they are shown.
 
-If Android's own backup is on, it may copy Glance's settings, notes and unfinished expense to your backup account, as it does for other apps. Diagnostics are not included. A backed-up GitHub token cannot be opened on another phone.
+If Android's own backup is on, it may copy what Glance stores, such as settings, notes and an unfinished expense, to your backup account, as it does for other apps. Diagnostics are not included. A backed-up GitHub token cannot be opened on another phone.
 
 Uninstalling Glance deletes everything it stored on the phone.
 
