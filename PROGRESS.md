@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-25. All eight phases are built. What remains needs the owner's phone or the owner's answers.
+Last updated: 2026-12-26. All eight phases are built. What remains needs the owner's phone or the owner's answers.
 
 ## Done
 - **0–1.** Home, favourites, drawer, search, menus, rename, settings, install/remove handling, HOME role.
@@ -19,6 +19,8 @@ Last updated: 2026-12-25. All eight phases are built. What remains needs the own
 
 - **0.3.0, public release.** MIT licence, Settings → Licences, linked Open-Meteo credit, README with screenshots, privacy page, CI and a signed release workflow. Signing was tried locally with a throwaway key; the workflows have not run on GitHub yet.
 - **Debug name.** Debug builds are called "Glance Debug", to tell them from the release app beside them. They already had their own app ID.
+- **Unreleased.** Sets of apps on the wheel, Home and in search, with an optional "Add expense?" afterwards. The offer fills in a matching account. Hold a direction to change it, directions can be empty, Settings gone from the middle but found by search. Settings split into pages. The "random shortcut" bug was a wheel drag that never ended when the finger lifted without moving; `LauncherTest` covers it.
+- **Performance, unreleased.** From the owner's first report: fewer app, calendar and layout passes, and clearer diagnostics. Numbers in `docs/PERFORMANCE.md`. Needs a new report from the phone.
 
 Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 

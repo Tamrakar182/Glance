@@ -8,9 +8,9 @@ import java.util.Locale
 object DiagnosticReport {
     fun write(log: DiagnosticLog, header: String, zone: ZoneId): String = buildString {
         appendLine("Glance diagnostics").appendLine(header)
-        val days = log.days
-        if (days.isEmpty()) appendLine("Nothing recorded yet") else appendLine("${days.firstKey()} to ${days.lastKey()}")
-        val totals = log.totals()
+        if (log.days.isEmpty()) appendLine("Nothing recorded yet")
+        else appendLine("${log.days.firstKey().date} to ${log.days.lastKey().date}")
+        appendLine("Times are upper limits: 4.0 means between 2 and 4 ms.")
 
         appendLine().appendLine("CRASHES AND FREEZES: ${log.incidents.size}")
         for (incident in log.incidents.asReversed()) {
@@ -18,6 +18,16 @@ object DiagnosticReport {
             if (incident.stack.isNotEmpty()) appendLine(incident.stack.trimEnd()).appendLine()
         }
 
+        for (build in log.builds()) writeBuild(log, build, zone)
+    }
+
+    fun nameOf(build: InstalledBuild, zone: ZoneId): String =
+        if (build == InstalledBuild.UNKNOWN) "Older builds, measured together"
+        else "${build.version}, installed ${Instant.ofEpochMilli(build.installed).atZone(zone).toLocalDateTime().withSecond(0).withNano(0)}"
+
+    private fun StringBuilder.writeBuild(log: DiagnosticLog, build: InstalledBuild, zone: ZoneId) {
+        val totals = log.totals(build)
+        appendLine().appendLine("==== ${nameOf(build, zone)} ====")
         appendLine().appendLine("HANDLED PROBLEMS")
         if (totals.problems.isEmpty()) appendLine("none")
         for ((name, count) in totals.problems.entries.sortedByDescending { it.value }) appendLine("%6d  %s".format(Locale.ROOT, count, name))
@@ -40,12 +50,13 @@ object DiagnosticReport {
         }
 
         appendLine().appendLine("BY DAY")
-        for ((date, totalsOfDay) in days) {
+        for ((key, totalsOfDay) in log.days) {
+            if (key.build != build) continue
             val all = Frames().also { sum -> totalsOfDay.frames.values.forEach(sum::add) }
             val start = totalsOfDay.work[COLD_START]
             appendLine(
                 "%s  %d frames, %.1f%% slow, start %s, %d problems".format(
-                    Locale.ROOT, date, all.timing.count, slowShare(all),
+                    Locale.ROOT, key.date, all.timing.count, slowShare(all),
                     if (start == null) "-" else "%.0f ms".format(Locale.ROOT, start.percentile(50)), totalsOfDay.problems.values.sum(),
                 ),
             )
@@ -55,7 +66,15 @@ object DiagnosticReport {
     fun slowShare(frames: Frames): Float = if (frames.timing.count == 0) 0f else frames.slow * 100f / frames.timing.count
 
     fun causes(frames: Frames): String = FramePart.entries.filter { frames.causes[it.ordinal] > 0 }
-        .sortedByDescending { frames.causes[it.ordinal] }.take(3).joinToString(", ") { "${it.label} ${frames.causes[it.ordinal]}" }
+        .sortedByDescending { frames.causes[it.ordinal] }.take(3).joinToString(", ") {
+            val known = if (it == FramePart.WAITING && frames.busyWith.isNotEmpty()) frames.busyWith.entries.sortedByDescending { e -> e.value }
+                .take(4).joinToString(", ", " (", ")") { (name, count) -> "$name $count" } else ""
+            "${it.label} ${frames.causes[it.ordinal]}$known"
+        }
 
+    /** Process start until Home has drawn its apps. */
     const val COLD_START = "start.cold"
+
+    /** Coming back from an app until the first frame. */
+    const val RETURN = "start.return"
 }

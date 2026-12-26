@@ -13,7 +13,7 @@ import com.manjul.glance.integration.launcher.AppRepository
 import com.manjul.glance.integration.network.OnlineSections
 import com.manjul.glance.integration.screentime.ScreenTimeRepository
 import com.manjul.glance.integration.screentime.Wellbeing
-import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /** Told on the main thread when stored or fetched data changes. */
@@ -28,7 +28,7 @@ class GlanceApplication : Application() {
     var dataListener: DataListener? = null
 
     /** The single background thread for disk and PackageManager work; ordering keeps writes consistent. */
-    val io: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "glance-io") }
+    val io: Executor = Diagnostics.measured(Executors.newSingleThreadExecutor { Thread(it, "glance-io") })
     lateinit var type: Type
         private set
     lateinit var config: ConfigStore

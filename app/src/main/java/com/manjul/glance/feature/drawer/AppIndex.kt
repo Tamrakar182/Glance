@@ -58,10 +58,10 @@ internal class SearchText private constructor(val text: String, val wordStarts: 
     }
 }
 
-/** Immutable, alphabetically sorted snapshot of launchable applications. */
-class AppIndex(entries: Collection<AppEntry>) {
+/** Immutable, alphabetically sorted snapshot of launchable applications. [extras], such as sets, are found by search and key, but never listed. */
+class AppIndex(entries: Collection<AppEntry>, private val extras: List<AppEntry> = emptyList()) {
     val entries: List<AppEntry>
-    private val byKey: Map<AppKey, AppEntry> = entries.associateBy { it.key }
+    private val byKey: Map<AppKey, AppEntry> = (entries + extras).associateBy { it.key }
 
     init {
         val collator = Collator.getInstance()
@@ -78,11 +78,13 @@ class AppIndex(entries: Collection<AppEntry>) {
     operator fun get(key: AppKey): AppEntry? = byKey[key]
 
     /** [recent] lists recently launched applications, newest first. It only breaks ties within a match tier. */
-    fun search(query: String, recent: List<AppKey> = emptyList()): List<AppEntry> {
+    fun search(query: String, recent: List<AppKey> = emptyList(), withExtras: Boolean = false): List<AppEntry> {
         val needle = SearchText.of(query).text
         if (needle.isEmpty()) return if (query.isBlank()) entries else emptyList()
         val hits = ArrayList<Hit>()
-        for ((position, entry) in entries.withIndex()) {
+        // Extras come first, so they win a tie with an app of the same name.
+        val searched = if (withExtras) extras + entries else entries
+        for ((position, entry) in searched.withIndex()) {
             val own = score(needle, entry.name)
             val original = entry.originalName?.let { score(needle, it) - ORIGINAL_NAME_PENALTY } ?: 0
             val best = maxOf(own, original)

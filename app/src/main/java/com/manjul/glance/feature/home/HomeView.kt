@@ -19,6 +19,7 @@ import com.manjul.glance.integration.calendar.CalendarEvent
 import com.manjul.glance.integration.launcher.AppKey
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /** Clock and date at the top, favourite applications as plain type at the bottom, nothing in between. */
 class HomeView(context: Context, private val type: Type, private val actions: Actions) : CanvasSurface(context) {
@@ -29,6 +30,8 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         fun openEvent(event: CalendarEvent)
         fun openDashboard()
         fun openPocket()
+        fun acceptExpenseOffer()
+        fun dismissExpenseOffer()
         fun openApps()
         fun openSettings()
         fun openWheel()
@@ -49,6 +52,12 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
     private var isDefaultLauncher = true
     private var nextEvent: CalendarEvent? = null
     private var expense: String? = null
+    private var offersExpense = false
+    private var batching = false
+    private var outdated = false
+    private var timeShown: List<Any> = emptyList()
+    private var datePattern = ""
+    private var datePatternLocale: Locale? = null
     private var columnLeft = 0f
     private var columnWidth = 0f
 
@@ -62,7 +71,7 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         this.index = index
         hapticsEnabled = config.haptics
         longPressMs = config.longPressMs
-        relayout()
+        update()
     }
 
     override val hostActions = listOf(
@@ -76,27 +85,58 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
     fun setNextEvent(event: CalendarEvent?) {
         if (nextEvent == event) return
         nextEvent = event
-        relayout()
+        update()
     }
 
     /** An expense still waiting for the user, so it cannot be forgotten on another page. */
     fun setPendingExpense(text: String?) {
         if (expense == text) return
         expense = text
-        relayout()
+        update()
+    }
+
+    /** A question after paying. An expense already begun takes its place. */
+    fun setExpenseOffer(offered: Boolean) {
+        if (offersExpense == offered) return
+        offersExpense = offered
+        update()
     }
 
     fun setBattery(percent: Int?) {
         if (battery == percent) return
         battery = percent
-        relayout()
+        update()
     }
 
     fun setDefaultLauncher(isDefault: Boolean) {
         if (isDefaultLauncher == isDefault) return
         isDefaultLauncher = isDefault
-        relayout()
+        update()
     }
+
+    /** Several changes at once, such as when coming back to Home, need only one layout. */
+    fun batch(changes: () -> Unit) {
+        if (batching) return changes()
+        batching = true
+        try {
+            changes()
+        } finally {
+            batching = false
+            if (outdated) update()
+        }
+    }
+
+    private fun update() {
+        outdated = batching
+        if (!batching) relayout()
+    }
+
+    /** Lays out again only if the clock would show something else. */
+    fun updateTime() {
+        if (timeShown != timeNow()) update()
+    }
+
+    private fun timeNow() = listOf(System.currentTimeMillis() / 60_000, DateFormat.is24HourFormat(context), TimeZone.getDefault().id)
 
     override fun onEmptyDoubleTap() = actions.onHomeDoubleTap()
     override fun onEmptyLongPress(x: Float, y: Float) = actions.onHomeLongPress(x, y)
@@ -104,6 +144,7 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
     override fun layoutContent() {
         lines.clear()
         if (!type.isReady) return
+        timeShown = timeNow()
         var y = insets.top + dp(40)
         columnLeft = insets.left + dp(MARGIN_DP)
         columnWidth = width - insets.left - insets.right - dp(MARGIN_DP) * 2
@@ -117,6 +158,10 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         expense?.let {
             val paint = type.paint(15f, 500, quiet)
             y = addLine(it, y + dp(12), paint, Target(ID_EXPENSE, "$it, open Pocket", onTap = actions::openPocket))
+        }
+        if (offersExpense && expense == null) {
+            val target = Target(ID_EXPENSE, OFFER, "Dismiss", actions::dismissExpenseOffer, actions::acceptExpenseOffer)
+            y = addLine(OFFER, y + dp(12), type.paint(17f, 550, palette.primary), target)
         }
         if (split) columnLeft += columnWidth + dp(MARGIN_DP)
         layoutFavourites(if (split) top else y + dp(24))
@@ -138,7 +183,12 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
 
     private fun layoutDate(top: Float): Float {
         val locale = resources.configuration.locales[0] ?: Locale.getDefault()
-        val date = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), Date()).toString()
+        if (locale != datePatternLocale) {
+            // Slow to work out, and the same for as long as the language is.
+            datePattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
+            datePatternLocale = locale
+        }
+        val date = DateFormat.format(datePattern, Date()).toString()
         val text = battery?.let { "$date  ·  $it%" } ?: date
         val paint = type.paint(17f, 450, quiet)
         val target = Target(ID_DATE, "$text, open calendar", "Create event", actions::createEvent, actions::openCalendar)
@@ -248,6 +298,7 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         const val CLOCK_SP = 88f
         const val MARGIN_DP = 28
         const val PRESSED_ALPHA = 120
+        const val OFFER = "Add expense?"
         const val ID_CLOCK = 1
         const val ID_DATE = 2
         const val ID_DEFAULT = 3

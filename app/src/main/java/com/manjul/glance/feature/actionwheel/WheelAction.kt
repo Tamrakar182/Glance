@@ -35,6 +35,17 @@ sealed interface WheelAction {
         override fun encode() = "shortcut:${key.encode()}|${id.length}|$id$label"
     }
 
+    /** Refers to a set in the configuration, which also knows its current name. */
+    data class OpenSet(val id: Int) : WheelAction {
+        override val label get() = "Set of apps"
+        override fun encode() = "set:$id"
+    }
+
+    data object Empty : WheelAction {
+        override val label get() = "Empty"
+        override fun encode() = "empty:"
+    }
+
     companion object {
         val DEFAULTS: List<WheelAction> = listOf(
             BuiltIn.QUICK_NOTE, BuiltIn.CREATE_EVENT, BuiltIn.ADD_EXPENSE, BuiltIn.CALCULATOR,
@@ -54,6 +65,8 @@ sealed interface WheelAction {
                     val tail = rest.substringAfter('|', "")
                     if (length !in 1..tail.length) null else Shortcut(key, tail.substring(0, length), tail.substring(length))
                 }
+                "empty" -> Empty
+                "set" -> body.toIntOrNull()?.let(::OpenSet)
                 else -> null
             }
         }

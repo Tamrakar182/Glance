@@ -71,6 +71,7 @@ class LauncherTest {
             "pocket" to { workspace.openPocket() },
             "drawer" to { workspace.openDrawer(search = false) },
             "settings" to { workspace.openSettings() },
+            "wheel" to { (workspace.context as MainActivity).openWheel() },
         )
         val smallest = 48 * instrumentation.targetContext.resources.displayMetrics.density - 2
         for ((name, show) in open) {
@@ -104,6 +105,24 @@ class LauncherTest {
             Runtime.getRuntime().gc()
             old.get() == null
         }
+    }
+
+    /** Beside an edge the wheel is drawn away from the finger, so a tap must count where the wheel is, not where the hold was. */
+    @Test fun afterHoldingStillATapInTheMiddleOfTheWheelOnlyClosesIt() {
+        val x = 12 * workspace.resources.displayMetrics.density
+        val y = workspace.height * 0.4f
+        val start = SystemClock.uptimeMillis()
+        send(start, MotionEvent.ACTION_DOWN, 1, x, y, 0f)
+        SystemClock.sleep(1200)
+        send(start, MotionEvent.ACTION_UP, 1, x, y, 0f)
+        waitUntil("the wheel") { workspace.isWheelOpen }
+        SystemClock.sleep(300)
+        val middle = workspace.width / 2f
+        val tap = SystemClock.uptimeMillis()
+        send(tap, MotionEvent.ACTION_DOWN, 1, middle, y, 0f)
+        send(tap, MotionEvent.ACTION_UP, 1, middle, y, 0f)
+        waitUntil("the wheel to close") { !workspace.isWheelOpen }
+        onMain { assertFalse("the tap ran an action", workspace.goBack()) }
     }
 
     @Test fun homeClosesEverything() {

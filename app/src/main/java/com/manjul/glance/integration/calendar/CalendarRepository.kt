@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -25,11 +26,16 @@ class CalendarRepository(private val context: Context, private val io: Executor)
     private val resolver = context.contentResolver
     private var hidden: Set<Long> = emptySet()
     private var running = false
+    private var observing = false
+    private var stale = true
+    private var loadedAt = 0L
     private var generation = 0
     private val requery = Runnable(::query)
     private val observer = object : ContentObserver(main) {
         /** One sync touches many rows; wait for it to go quiet. */
         override fun onChange(selfChange: Boolean) {
+            stale = true
+            if (!running) return // Read once Glance is on screen again.
             main.removeCallbacks(requery)
             main.postDelayed(requery, QUIET_MS)
         }
@@ -53,24 +59,27 @@ class CalendarRepository(private val context: Context, private val io: Executor)
             clear()
             return
         }
-        if (!running) {
-            running = true
+        running = true
+        if (!observing) {
+            observing = true
+            stale = true
             resolver.registerContentObserver(Instances.CONTENT_URI, true, observer)
-            query()
-        } else if (changed) {
-            query()
         }
+        // The age is a safety net, should a change ever go unreported.
+        if (stale || changed || SystemClock.elapsedRealtime() - loadedAt > MAX_AGE_MS) query()
     }
 
+    /** Off screen, changes are only noted. */
     fun stop() {
         if (!running) return
         running = false
         main.removeCallbacks(requery)
-        resolver.unregisterContentObserver(observer)
     }
 
     fun clear() {
         generation++
+        if (observing) resolver.unregisterContentObserver(observer)
+        observing = false
         loadedFor = null
         if (agenda == null) return
         agenda = null
@@ -101,6 +110,9 @@ class CalendarRepository(private val context: Context, private val io: Executor)
         val zone = ZoneId.systemDefault()
         val skip = hidden
         loadedFor = today to zone
+        loadedAt = SystemClock.elapsedRealtime()
+        stale = false
+        main.removeCallbacks(requery)
         io.execute {
             val events = ArrayList<CalendarEvent>()
             val ok = timedRead {
@@ -130,10 +142,13 @@ class CalendarRepository(private val context: Context, private val io: Executor)
                 }
             }
             main.post {
-                if (request == generation && ok) {
-                    agenda = Agenda(events)
-                    onChange()
+                if (request != generation) return@post
+                if (!ok) {
+                    stale = true
+                    return@post
                 }
+                agenda = Agenda(events)
+                onChange()
             }
         }
     }
@@ -156,6 +171,7 @@ class CalendarRepository(private val context: Context, private val io: Executor)
 
     private companion object {
         const val QUIET_MS = 500L
+        const val MAX_AGE_MS = 30 * 60 * 1000L
         val COLUMNS = arrayOf(
             Instances.EVENT_ID, Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY,
             Instances.CALENDAR_ID, Instances.EVENT_LOCATION,

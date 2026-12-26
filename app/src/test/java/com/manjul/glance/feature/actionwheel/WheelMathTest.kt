@@ -42,9 +42,10 @@ class WheelMathTest {
     @Test fun actionsRoundTrip() {
         val key = AppKey("com.a", "com.a.Main", 10)
         val actions = WheelAction.DEFAULTS + WheelAction.App(key, "Name | odd: one") +
-            WheelAction.Shortcut(key, "id|with:odd#parts", "New | chat")
+            WheelAction.Shortcut(key, "id|with:odd#parts", "New | chat") +
+            WheelAction.OpenSet(3) + WheelAction.Empty
         for (action in actions) assertEquals(action, WheelAction.parse(action.encode()))
-        for (bad in listOf("", "system:NOPE", "app:x", "shortcut:com.a/b#1|99|short", "other:1")) assertNull(bad, WheelAction.parse(bad))
+        for (bad in listOf("", "system:NOPE", "app:x", "shortcut:com.a/b#1|99|short", "set:", "set:x", "other:1")) assertNull(bad, WheelAction.parse(bad))
     }
 
     private fun assertEquals(expected: Float, actual: Float) = assertEquals(expected, actual, 0.001f)

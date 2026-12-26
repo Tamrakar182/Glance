@@ -1,9 +1,11 @@
 package com.manjul.glance.integration.launcher
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
@@ -11,6 +13,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.LocaleList
 import android.os.UserHandle
 import android.os.UserManager
 import android.util.Log
@@ -19,6 +22,7 @@ import com.manjul.glance.core.storage.ConfigStore
 import com.manjul.glance.core.storage.GlanceConfig
 import com.manjul.glance.feature.drawer.AppEntry
 import com.manjul.glance.feature.drawer.AppIndex
+import com.manjul.glance.feature.sets.AppSet
 import java.util.concurrent.Executor
 
 class AppShortcut(val packageName: String, val id: String, val user: UserHandle, val label: String)
@@ -32,8 +36,11 @@ class AppRepository(private val context: Context, private val config: ConfigStor
     private val listeners = ArrayList<() -> Unit>()
     private var labels: Map<AppKey, String> = emptyMap()
     private var aliases: Map<AppKey, String> = emptyMap()
+    private var sets: List<AppSet> = emptyList()
     private var generation = 0
-    private val reload = Runnable { io.execute(::timedLoad) }
+    private val changed = LinkedHashSet<Pair<String, UserHandle>>()
+    private val readChanged = Runnable(::loadChanged)
+    private var locales = context.resources.configuration.locales
 
     /** Null until the first list, cached or fresh, is ready. */
     var index: AppIndex? = null
@@ -52,9 +59,15 @@ class AppRepository(private val context: Context, private val config: ConfigStor
                 if (labels.isEmpty() && storedLabels.isNotEmpty()) publish(storedLabels)
             }
         }
-        io.execute(::timedLoad)
+        loadAll("start")
         config.addListener(::onConfig)
         launcherApps.registerCallback(Changes(), main)
+        context.registerReceiver(ProfileChanges(), IntentFilter().apply {
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+        })
     }
 
     fun addListener(listener: () -> Unit) {
@@ -65,10 +78,18 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         listeners -= listener
     }
 
-    /** Catches changes that have no callback, such as a new system language or a new profile. */
-    fun refresh() {
-        main.removeCallbacks(reload)
-        main.postDelayed(reload, RELOAD_DELAY_MS)
+    /** App names follow the language. Other changes to the configuration, such as rotation, leave them alone. */
+    fun onLocales(next: LocaleList) {
+        if (next == locales) return
+        locales = next
+        loadAll("language")
+    }
+
+    /** Several changes often come at once, so they are read together. */
+    private fun reload(packageName: String, user: UserHandle) {
+        changed += packageName to user
+        main.removeCallbacks(readChanged)
+        main.postDelayed(readChanged, RELOAD_DELAY_MS)
     }
 
     fun launch(key: AppKey, source: Rect?): Boolean = withUser(key) { user ->
@@ -172,10 +193,10 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         recent = emptyList()
         labels = emptyMap()
         io.execute { cache.edit().clear().apply() }
-        refresh()
+        loadAll("developer")
     }
 
-    /** Developer tool: pads the list in memory to test long lists. The next refresh removes it. */
+    /** Developer tool: pads the list in memory to test long lists. The next change to an app or a new start removes it. */
     fun padForTesting(count: Int) {
         val padded = LinkedHashMap(labels)
         for (i in 0 until count) {
@@ -185,35 +206,67 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         publish(padded)
     }
 
-    private fun timedLoad() = Diagnostics.time("apps.load", ::load)
-
-    private fun load() {
+    /** Reads every app. Only needed at the start and when all names or profiles may have changed. */
+    private fun loadAll(reason: String) = io.execute {
         val found = LinkedHashMap<AppKey, String>()
-        for (user in launcherApps.profiles) {
-            val serial = users.getSerialNumberForUser(user)
+        Diagnostics.time("apps.load.$reason") {
             // A locked or removed profile must not empty the rest of the list.
-            val activities = try {
-                launcherApps.getActivityList(null, user)
-            } catch (e: RuntimeException) {
-                Log.w("Glance", "Could not list apps for profile $serial", e)
-                Diagnostics.problem("apps.load", e)
-                continue
-            }
-            for (activity in activities) {
-                val component = activity.componentName
-                if (component.packageName == context.packageName) continue
-                found[AppKey(component.packageName, component.className, serial)] =
-                    activity.label?.toString()?.replace('\n', ' ')?.trim().orEmpty().ifEmpty { component.packageName }
+            for (user in launcherApps.profiles) read(null, user)?.let(found::putAll)
+        }
+        if (found.isNotEmpty()) main.post { publishAndStore(found) }
+    }
+
+    /** One app was installed, updated or changed; reading all the others again would tell nothing new. */
+    private fun loadChanged() {
+        val batch = changed.toList()
+        changed.clear()
+        io.execute {
+            val found = Diagnostics.time("apps.load.changed") { batch.map { (name, user) -> read(name, user) } }
+            main.post {
+                if (labels.isEmpty()) return@post loadAll("start")
+                val next = LinkedHashMap(labels)
+                for ((i, change) in batch.withIndex()) {
+                    val now = found[i] ?: continue
+                    val serial = users.getSerialNumberForUser(change.second)
+                    next.keys.removeAll { it.packageName == change.first && it.userSerial == serial }
+                    next.putAll(now)
+                }
+                publishAndStore(next)
             }
         }
-        if (found.isEmpty()) return
-        cache.edit().putString(KEY_LABELS, found.entries.joinToString("\n") { "${it.key.encode()}\t${it.value}" }).apply()
-        main.post { publish(found) }
+    }
+
+    /** The launchable activities of one package, or of all. Null if the profile cannot be read now. */
+    private fun read(packageName: String?, user: UserHandle): Map<AppKey, String>? {
+        val serial = users.getSerialNumberForUser(user)
+        val activities = try {
+            launcherApps.getActivityList(packageName, user)
+        } catch (e: RuntimeException) {
+            Log.w("Glance", "Could not list apps for profile $serial", e)
+            Diagnostics.problem("apps.load", e)
+            return null
+        }
+        val found = LinkedHashMap<AppKey, String>()
+        for (activity in activities) {
+            val component = activity.componentName
+            if (component.packageName == context.packageName) continue
+            found[AppKey(component.packageName, component.className, serial)] =
+                activity.label?.toString()?.replace('\n', ' ')?.trim().orEmpty().ifEmpty { component.packageName }
+        }
+        return found
+    }
+
+    private fun publishAndStore(next: Map<AppKey, String>) {
+        if (next != labels) io.execute {
+            cache.edit().putString(KEY_LABELS, next.entries.joinToString("\n") { "${it.key.encode()}\t${it.value}" }).apply()
+        }
+        publish(next)
     }
 
     private fun onConfig(value: GlanceConfig) {
-        if (value.aliases == aliases) return
+        if (value.aliases == aliases && value.sets == sets) return
         aliases = value.aliases
+        sets = value.sets
         if (labels.isNotEmpty()) rebuild()
     }
 
@@ -228,8 +281,12 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         val request = ++generation
         val labels = labels
         val aliases = aliases
+        val sets = sets
         io.execute {
-            val built = Diagnostics.time("apps.index") { AppIndex(labels.map { (key, label) -> AppEntry(key, label, aliases[key]) }) }
+            val built = Diagnostics.time("apps.index") { 
+                val extras = sets.map { AppEntry(it.key, it.label, null) } + AppEntry(SETTINGS, "Glance settings", null)
+                AppIndex(labels.map { (key, label) -> AppEntry(key, label, aliases[key]) }, extras)
+            }
             main.post {
                 if (request == generation) {
                     index = built
@@ -250,21 +307,31 @@ class AppRepository(private val context: Context, private val config: ConfigStor
             val serial = users.getSerialNumberForUser(user)
             config.update { old ->
                 val gone = { key: AppKey -> key.packageName == packageName && key.userSerial == serial }
-                old.copy(favourites = old.favourites.filterNot(gone), aliases = old.aliases.filterKeys { !gone(it) })
+                old.copy(
+                    favourites = old.favourites.filterNot(gone),
+                    aliases = old.aliases.filterKeys { !gone(it) },
+                    sets = old.sets.map { it.copy(apps = it.apps.filterNot(gone)) },
+                )
             }
-            refresh()
+            reload(packageName, user)
         }
 
-        override fun onPackageAdded(packageName: String, user: UserHandle) = refresh()
-        override fun onPackageChanged(packageName: String, user: UserHandle) = refresh()
-        override fun onPackagesAvailable(names: Array<out String>, user: UserHandle, replacing: Boolean) = refresh()
-        override fun onPackagesUnavailable(names: Array<out String>, user: UserHandle, replacing: Boolean) = refresh()
+        override fun onPackageAdded(packageName: String, user: UserHandle) = reload(packageName, user)
+        override fun onPackageChanged(packageName: String, user: UserHandle) = reload(packageName, user)
+        override fun onPackagesAvailable(names: Array<out String>, user: UserHandle, replacing: Boolean) = names.forEach { reload(it, user) }
+        override fun onPackagesUnavailable(names: Array<out String>, user: UserHandle, replacing: Boolean) = names.forEach { reload(it, user) }
     }
 
-    private companion object {
-        const val KEY_LABELS = "labels"
-        const val KEY_RECENT = "recent"
-        const val RELOAD_DELAY_MS = 150L
-        const val MAX_SHORTCUTS = 4
+    private inner class ProfileChanges : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = loadAll("profile")
+    }
+
+    companion object {
+        /** Stands for Glance's own settings in search. Real package names contain a dot. */
+        val SETTINGS = AppKey("glance", "settings", 0)
+        private const val KEY_LABELS = "labels"
+        private const val KEY_RECENT = "recent"
+        private const val RELOAD_DELAY_MS = 150L
+        private const val MAX_SHORTCUTS = 4
     }
 }

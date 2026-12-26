@@ -57,6 +57,16 @@ class AppIndexTest {
         assertEquals(listOf("नेपाली"), index("नेपाली", "नपल").find("नेपा"))
     }
 
+    @Test fun setsAreFoundButNeverListed() {
+        val set = app("Payments")
+        val index = AppIndex(listOf(app("Payments"), app("PayPal", user = 1)), listOf(set))
+        assertEquals(2, index.search("").size)
+        assertEquals(2, index.search("pay").size)
+        assertEquals(3, index.search("pay", withExtras = true).size)
+        assertTrue(index.search("payments", withExtras = true).first() === set)
+        assertTrue(index[set.key] === set)
+    }
+
     @Test fun sameAppInTwoProfilesStaysDistinct() {
         val index = AppIndex(listOf(app("Mail", user = 0), app("Mail", user = 10)))
         assertEquals(2, index.search("mail").size)

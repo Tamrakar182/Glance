@@ -34,7 +34,15 @@ object Diagnostics {
     private var dirty = false
     @Volatile private var stored = false // The file has been merged into [log]; writing before that would lose it.
     private var processReady = 0L
-    private var starting = false
+    @Volatile private var starting = false
+    @Volatile private var returningSince = 0L
+    private var build = InstalledBuild.UNKNOWN
+
+    /** The latest long pieces of work on the main thread, to explain frames that had to wait for it. */
+    private val spanNames = arrayOfNulls<String>(SPANS)
+    private val spanStarts = LongArray(SPANS)
+    private val spanEnds = LongArray(SPANS)
+    private var nextSpan = 0
 
     @Volatile var enabled = true
         private set
@@ -45,6 +53,7 @@ object Diagnostics {
         this.io = io
         directory = File(context.applicationInfo.dataDir, "no_backup/diagnostics")
         processReady = SystemClock.elapsedRealtime()
+        build = InstalledBuild(BuildConfig.VERSION_NAME, context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime)
         val next = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // A failure in here must not hide the crash itself.
@@ -82,6 +91,34 @@ object Diagnostics {
     @Synchronized fun work(name: String, ms: Float) {
         if (!enabled) return
         today().work.getOrPut(name, ::Timing).add(ms)
+        if (ms < SPAN_MS || !Looper.getMainLooper().isCurrentThread) return
+        spanNames[nextSpan] = name
+        spanEnds[nextSpan] = System.nanoTime()
+        spanStarts[nextSpan] = spanEnds[nextSpan] - (ms * 1e6f).toLong()
+        nextSpan = (nextSpan + 1) % SPANS
+    }
+
+    /** The measured work that overlaps the wait most. */
+    private fun busyBetween(from: Long, to: Long): String {
+        var found = "unknown"
+        var most = 0L
+        for (i in 0 until SPANS) {
+            val overlap = minOf(to, spanEnds[i]) - maxOf(from, spanStarts[i])
+            if (overlap > most) {
+                most = overlap
+                found = spanNames[i] ?: continue
+            }
+        }
+        return found
+    }
+
+    /** Measures how long tasks wait for the single background thread, which one slow task can hold up. */
+    fun measured(executor: Executor) = Executor { task ->
+        val queued = System.nanoTime()
+        executor.execute {
+            work("io.wait", (System.nanoTime() - queued) / 1e6f)
+            task.run()
+        }
     }
 
     /** [name] must be a fixed word: no app names, no text from the user. */
@@ -92,7 +129,7 @@ object Diagnostics {
 
     private fun today(): DayTotals {
         dirty = true
-        return log.day(LocalDate.now())
+        return log.day(DayKey(LocalDate.now(), build))
     }
 
     // Start-up
@@ -106,9 +143,29 @@ object Diagnostics {
 
     /** Home has drawn its apps for the first time in this process. Called from the render thread. */
     fun homeDrawn() {
-        val now = SystemClock.elapsedRealtime()
-        if (starting) work(DiagnosticReport.COLD_START, (now - Process.getStartElapsedRealtime()).toFloat())
+        val took = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+        // Longer than this means nobody was waiting: the screen was off, or the process was made ready in advance.
+        if (starting && took < LONGEST_START_MS) work(DiagnosticReport.COLD_START, took.toFloat())
         starting = false
+    }
+
+    fun returning() {
+        returningSince = SystemClock.elapsedRealtime()
+    }
+
+    /** The first frame after [returning]. Called from the render thread. */
+    fun returned() {
+        val since = returningSince
+        returningSince = 0L
+        if (since == 0L) return
+        val took = SystemClock.elapsedRealtime() - since
+        if (took < LONGEST_START_MS) work(DiagnosticReport.RETURN, took.toFloat())
+    }
+
+    /** Whatever was being timed did not happen in front of the user. */
+    fun activityStopped() {
+        starting = false
+        returningSince = 0L
     }
 
     // Frames
@@ -145,12 +202,16 @@ object Diagnostics {
                     longest = FramePart.entries[part]
                 }
             }
-            frame(surface(), total / 1e6f, total > budget, longest)
+            val planned = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+            val waited = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
+            frame(surface(), total / 1e6f, total > budget, longest, planned, planned + waited)
         }
     }
 
-    @Synchronized private fun frame(surface: String, ms: Float, slow: Boolean, longest: FramePart) {
-        if (enabled) today().frames.getOrPut(surface, ::Frames).add(ms, slow, longest)
+    @Synchronized private fun frame(surface: String, ms: Float, slow: Boolean, longest: FramePart, planned: Long, begun: Long) {
+        if (!enabled) return
+        val busy = if (slow && longest == FramePart.WAITING) busyBetween(planned, begun) else null
+        today().frames.getOrPut(surface, ::Frames).add(ms, slow, longest, busy)
     }
 
     /** In the order of [FramePart]; the last is added up from two. */
@@ -299,4 +360,7 @@ object Diagnostics {
     private const val CRASH = "crash-"
     private const val MAX_CRASH_FILES = 5
     private const val COLD_WINDOW_MS = 1000L
+    private const val LONGEST_START_MS = 15_000L
+    private const val SPANS = 16
+    private const val SPAN_MS = 2f
 }

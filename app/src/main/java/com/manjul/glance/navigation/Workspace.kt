@@ -94,6 +94,7 @@ class Workspace(
     var isDrawerOpen = false
         private set
     val isSettingsOpen: Boolean get() = settings.visibility == VISIBLE
+    val isWheelOpen: Boolean get() = wheel.visibility == VISIBLE
 
     init {
         addView(home)
@@ -397,6 +398,8 @@ class Workspace(
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         if (drag == Drag.WHEEL) {
             wheel.drag(event)
+            // A finger that never moved lifts here, not in onTouchEvent. Without this the next tap would still steer the wheel.
+            if (event.actionMasked == MotionEvent.ACTION_UP) end()
             return true
         }
         if (sheet.visibility == VISIBLE || isSettingsOpen || wheel.visibility == VISIBLE) return false

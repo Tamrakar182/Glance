@@ -4,6 +4,7 @@ import com.manjul.glance.feature.actionwheel.WheelAction
 import com.manjul.glance.feature.dashboard.Section
 import com.manjul.glance.feature.pocket.Amount
 import com.manjul.glance.feature.pocket.Preset
+import com.manjul.glance.feature.sets.AppSet
 import com.manjul.glance.integration.github.GitHub
 import com.manjul.glance.integration.launcher.AppKey
 import com.manjul.glance.integration.weather.City
@@ -19,7 +20,9 @@ enum class DoubleTapAction { SEARCH, DRAWER, SETTINGS, NONE }
 
 /** Everything the user has chosen. Immutable; replaced as a whole and stored as versioned JSON. */
 data class GlanceConfig(
+    /** Apps, and sets by their [AppSet.key]. */
     val favourites: List<AppKey> = emptyList(),
+    val sets: List<AppSet> = emptyList(),
     val aliases: Map<AppKey, String> = emptyMap(),
     val theme: ThemeMode = ThemeMode.DARK,
     val accent: Int = DEFAULT_ACCENT,
@@ -74,9 +77,36 @@ data class GlanceConfig(
     /** Keeps measurements and crash records on this phone. They are never sent anywhere. */
     val diagnostics: Boolean = true,
 ) {
+    fun set(id: Int): AppSet? = sets.firstOrNull { it.id == id }
+
+    fun labelOf(action: WheelAction): String = (action as? WheelAction.OpenSet)?.let { set(it.id)?.label } ?: action.label
+
+    fun withNewSet(label: String): GlanceConfig =
+        if (sets.size >= AppSet.MAX_SETS) this
+        else copy(sets = sets + AppSet((sets.maxOfOrNull { it.id } ?: 0) + 1, label.take(AppSet.MAX_NAME)))
+
+    fun changeSet(id: Int, change: (AppSet) -> AppSet): GlanceConfig = copy(sets = sets.map { if (it.id == id) change(it) else it })
+
+    /** Also clears every place that referred to it. A direction of the wheel becomes empty. */
+    fun withoutSet(id: Int): GlanceConfig = copy(sets = sets.filter { it.id != id }).withoutBrokenSets()
+
+    private fun withoutBrokenSets(): GlanceConfig {
+        val known = sets.mapTo(HashSet()) { it.id }
+        return copy(
+            favourites = favourites.filter { key -> AppSet.idOf(key).let { it == null || it in known } },
+            wheel = wheel.map { action ->
+                if (action is WheelAction.OpenSet && action.id !in known) WheelAction.Empty else action
+            },
+        )
+    }
+
     fun toJson(): String = JSONObject().apply {
         put("version", VERSION)
         put("favourites", JSONArray(favourites.map { it.encode() }))
+        put("sets", JSONArray(sets.map { set ->
+            JSONObject().put("id", set.id).put("name", set.label).put("asksExpense", set.asksExpense)
+                .put("apps", JSONArray(set.apps.map { it.encode() }))
+        }))
         put("aliases", JSONObject().also { for ((key, name) in aliases) it.put(key.encode(), name) })
         put("theme", theme.name)
         put("accent", accent)
@@ -169,6 +199,7 @@ data class GlanceConfig(
             return GlanceConfig(
                 favourites = json.optJSONArray("favourites").strings()
                     .mapNotNull(AppKey::parse).distinct().take(MAX_FAVOURITES),
+                sets = json.optJSONArray("sets")?.let(::sets).orEmpty(),
                 aliases = json.optJSONObject("aliases").aliases(),
                 theme = json.enum("theme", base.theme),
                 accent = json.optInt("accent", base.accent) or 0xFF000000.toInt(),
@@ -218,7 +249,7 @@ data class GlanceConfig(
                 diagnostics = json.optBoolean("diagnostics", base.diagnostics),
                 highContrast = json.optBoolean("highContrast", base.highContrast),
                 textColor = if (json.has("textColor")) json.optInt("textColor", OPAQUE_WHITE) or 0xFF000000.toInt() else null,
-            )
+            ).withoutBrokenSets()
         }
 
         /** A missing list means defaults; an empty one is a choice. */
@@ -233,6 +264,15 @@ data class GlanceConfig(
             val amount = item.optString("amount").takeIf { Amount.parse(it) != null }.orEmpty()
             Preset(name, item.optString("category").ifEmpty { null }, amount)
         }.distinctBy { it.name }.take(MAX_NAMES)
+
+        private fun sets(list: JSONArray): List<AppSet> = (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val id = item.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
+            val name = item.optString("name").trim().take(AppSet.MAX_NAME).ifEmpty { return@mapNotNull null }
+            val apps = item.optJSONArray("apps").strings().mapNotNull(AppKey::parse)
+                .filter { AppSet.idOf(it) == null }.distinct().take(AppSet.MAX_APPS)
+            AppSet(id, name, apps, item.optBoolean("asksExpense"))
+        }.distinctBy { it.id }.take(AppSet.MAX_SETS)
 
         private fun city(json: JSONObject): City? {
             // These go straight into a web address, so only plain numbers are accepted.

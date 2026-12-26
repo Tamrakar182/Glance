@@ -16,20 +16,19 @@ import com.manjul.glance.core.storage.GlanceConfig
 import com.manjul.glance.core.theme.Palette
 import com.manjul.glance.core.typography.Type
 import com.manjul.glance.core.typography.fit
-import com.manjul.glance.core.typography.lineHeight
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * Hold, drag towards an action, release. Direction is measured from the finger's starting point, so it works by muscle
  * memory even where the drawn wheel has been moved away from a screen edge. Releasing without dragging leaves the wheel
- * open for tapping instead.
+ * open for tapping instead, and there a hold changes what a direction does.
  */
 class WheelView(
     context: Context,
     private val type: Type,
     private val run: (WheelAction) -> Unit,
-    private val openSettings: () -> Unit,
+    private val edit: (Int) -> Unit,
     private val onClosed: () -> Unit,
 ) : CanvasSurface(context) {
     private val appear = Spring(stiffness = 1100f, restDistance = 0.005f, restVelocity = 0.05f)
@@ -72,6 +71,7 @@ class WheelView(
         this.config = config
         this.palette = palette
         hapticsEnabled = config.haptics
+        longPressMs = config.longPressMs
         originX = x
         originY = y
         selected = WheelMath.NONE
@@ -101,11 +101,12 @@ class WheelView(
     fun drag(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                val next = WheelMath.select(event.x - originX, event.y - originY, dp(DEAD_ZONE_DP), selected)
+                val pointed = WheelMath.select(event.x - originX, event.y - originY, dp(DEAD_ZONE_DP), selected)
+                if (pointed != WheelMath.NONE) hasLeftCenter = true
+                val next = if (pointed != WheelMath.NONE && config.wheel[pointed] == WheelAction.Empty) WheelMath.NONE else pointed
                 if (next != selected) {
                     selected = next
                     if (next != WheelMath.NONE) {
-                        hasLeftCenter = true
                         tick(HapticFeedbackConstants.CLOCK_TICK)
                     }
                     invalidate()
@@ -129,7 +130,13 @@ class WheelView(
         }
     }
 
+    private fun change(index: Int) {
+        close()
+        edit(index)
+    }
+
     private fun choose(index: Int) {
+        if (config.wheel[index] == WheelAction.Empty) return change(index)
         close()
         run(config.wheel[index])
     }
@@ -149,22 +156,20 @@ class WheelView(
             spokeX[i] = sin(angle).toFloat()
             spokeY[i] = -cos(angle).toFloat()
             val action = config.wheel[i]
-            labels[i] = labelPaint.fit(action.label, dp(84))
+            val empty = action == WheelAction.Empty
+            val name = config.labelOf(action)
+            labels[i] = if (empty) "" else labelPaint.fit(name, dp(84))
             glyphs[i] = Glyphs.of(action)?.apply {
                 matrix.setScale(density, density)
                 matrix.postTranslate(-12 * density, -12 * density)
                 transform(matrix)
             }
-            initials[i] = action.label.take(1).uppercase()
-            Target(ID_FIRST + i, action.label, onTap = { choose(i) }).place(
+            initials[i] = if (empty) EMPTY_MARK else name.take(1).uppercase()
+            Target(ID_FIRST + i, if (empty) "Empty, choose what it does" else name, "Change", { change(i) }, { choose(i) }).place(
                 centerX + spokeX[i] * radius - dp(28), centerY + spokeY[i] * radius - dp(28),
                 centerX + spokeX[i] * radius + dp(28), centerY + spokeY[i] * radius + dp(28),
             )
         }
-        if (tapMode) Target(ID_SETTINGS, "Open settings", onTap = {
-            close()
-            openSettings()
-        }).place(centerX - dp(32), centerY - dp(24), centerX + dp(32), centerY + dp(24))
     }
 
     override fun drawContent(canvas: Canvas) {
@@ -194,15 +199,13 @@ class WheelView(
                 canvas.drawPath(glyph, stroke)
                 canvas.restore()
             } else {
-                initialPaint.color = if (active) ink else palette.primary
+                // Nothing to aim for while dragging; once the wheel stays open, a dot marks where something can be added.
+                if (initials[i] === EMPTY_MARK && !tapMode) continue
+                initialPaint.color = if (active) ink else if (initials[i] === EMPTY_MARK) palette.secondary else palette.primary
                 canvas.drawText(initials[i], x - initialPaint.measureText(initials[i]) / 2, y + dp(1), initialPaint)
             }
             labelPaint.color = if (active) palette.primary else palette.secondary
             canvas.drawText(labels[i], x - labelPaint.measureText(labels[i]) / 2, y + dp(22), labelPaint)
-        }
-        if (tapMode) {
-            labelPaint.color = palette.primary
-            canvas.drawText(SETTINGS, centerX - labelPaint.measureText(SETTINGS) / 2, centerY + labelPaint.lineHeight / 3, labelPaint)
         }
     }
 
@@ -213,9 +216,8 @@ class WheelView(
 
     private companion object {
         const val DEAD_ZONE_DP = 32
-        const val SETTINGS = "Settings"
+        const val EMPTY_MARK = "·"
         const val ID_CLOSE = 1
-        const val ID_SETTINGS = 2
         const val ID_FIRST = 10
     }
 }

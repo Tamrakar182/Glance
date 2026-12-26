@@ -31,7 +31,9 @@ class Wellbeing(private val context: Context) {
     private val host = object : AppWidgetHost(context, HOST_ID) {
         override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?): AppWidgetHostView = Reader(context)
     }
+    /** Kept while Glance is away: building it again takes several frames. */
     private var view: AppWidgetHostView? = null
+    private var listening = false
     private var refreshedAt = 0L
     private var widgetId = boundId()
 
@@ -67,12 +69,16 @@ class Wellbeing(private val context: Context) {
 
     /** After the user answered. Ids that were refused are handed back. */
     fun finishConnecting() {
+        val before = widgetId
         widgetId = boundId()
+        if (widgetId != before) view = null
         for (id in host.appWidgetIds) if (id != widgetId) host.deleteAppWidgetId(id)
     }
 
     fun disconnect() {
         stop()
+        view = null
+        refreshedAt = 0L
         for (id in host.appWidgetIds) host.deleteAppWidgetId(id)
         widgetId = null
         reading = null
@@ -80,22 +86,24 @@ class Wellbeing(private val context: Context) {
 
     /**
      * Listens while the dashboard is in use, and asks for fresh numbers at most once a minute.
-     * Building the widget can take several frames, so it waits until the page has stopped moving.
+     * Reading the widget can take several frames, so it waits until the page has stopped moving.
      */
     fun refresh() {
         if (widgetId == null) return
         main.removeCallbacks(load)
-        if (view == null) main.postDelayed(load, SETTLE_MS) else load()
+        if (view == null || !listening) main.postDelayed(load, SETTLE_MS) else load()
     }
 
     private val load = Runnable { Diagnostics.time("wellbeing.load") { load() } }
 
     private fun load() {
         val id = widgetId ?: return
-        if (view == null) try {
-            val info = manager.getAppWidgetInfo(id) ?: return
-            host.startListening()
-            view = host.createView(context, id, info).also { view ->
+        try {
+            if (!listening) {
+                host.startListening()
+                listening = true
+            }
+            if (view == null) view = host.createView(context, id, manager.getAppWidgetInfo(id) ?: return).also { view ->
                 // Never on screen, but the widget picks its layout by size.
                 val density = context.resources.displayMetrics.density
                 val width = (WIDTH_DP * density).toInt()
@@ -117,9 +125,8 @@ class Wellbeing(private val context: Context) {
 
     fun stop() {
         main.removeCallbacks(load)
-        if (view == null) return
-        view = null
-        refreshedAt = 0L
+        if (!listening) return
+        listening = false
         host.stopListening()
     }
 

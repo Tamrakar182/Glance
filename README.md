@@ -26,11 +26,12 @@ Then tap **Set as default launcher** on Home. To go back, choose another home ap
 
 ## What it does
 
-- **Home:** a clock, the date and up to 10 favourite apps as plain text.
+- **Home:** a clock, the date and up to 10 favourite apps or sets as plain text.
 - **App drawer:** an alphabetical list with fuzzy search.
 - **Dashboard:** today's and tomorrow's events, pinned notes, screen time and battery. Weather and GitHub are optional.
 - **Pocket:** enter an expense and hand it to [Cashew](https://cashewapp.web.app).
-- **Action Wheel:** hold, drag and release to reach actions, apps and shortcuts.
+- **Sets of apps:** name a group such as Payments, then open it from the wheel, Home or search. A set can offer to add an expense afterwards.
+- **Action Wheel:** hold, drag and release to reach actions, apps, shortcuts and sets of apps.
 
 Glance doesn't replace your calendar, expense tracker or notes app. It reads from them or hands off to them.
 

@@ -7,11 +7,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.manjul.glance.core.storage.ConfigStore
 import com.manjul.glance.feature.notes.NotesStore
+import com.manjul.glance.feature.pocket.DraftStore
 import com.manjul.glance.integration.github.TokenStore
+import com.manjul.glance.integration.launcher.AppKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.Executors
@@ -29,7 +32,7 @@ class StorageTest {
     }
 
     @After fun cleanUp() {
-        for (name in listOf("config", "notes", "secrets")) instrumentation.targetContext.deleteSharedPreferences("test_$name")
+        for (name in listOf("config", "notes", "pocket", "secrets")) instrumentation.targetContext.deleteSharedPreferences("test_$name")
     }
 
     /** Creates a store as a new process would, runs [use] on the main thread, and waits for its writes. */
@@ -55,6 +58,19 @@ class StorageTest {
     @Test fun notesSurviveANewProcess() {
         session({ NotesStore(context, it) }) { it.add("चिया\nand milk") }
         assertEquals(listOf("चिया\nand milk"), session({ NotesStore(context, it) }) { store -> store.notes.map { it.text } })
+    }
+
+    @Test fun expenseOfferSurvivesANewProcessThenExpires() {
+        val hour = 60 * 60 * 1000L
+        val wallet = AppKey("com.wallet", "Main", 0)
+        session({ DraftStore(context, it) }) { it.offer(5 * hour, wallet) }
+        session({ DraftStore(context, it) }) { store ->
+            assertTrue(store.hasOffer(6 * hour))
+            assertEquals(wallet, store.offeredApp)
+            assertFalse(store.hasOffer(6 * hour + 1))
+            store.dropOffer()
+        }
+        assertFalse(session({ DraftStore(context, it) }) { it.hasOffer(5 * hour) })
     }
 
     @Test fun tokenIsEncryptedAndCanBeRemoved() {

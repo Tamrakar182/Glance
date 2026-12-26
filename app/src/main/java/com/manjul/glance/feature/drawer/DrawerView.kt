@@ -105,7 +105,7 @@ class DrawerView(context: Context, private val type: Type, private val actions: 
 
     private fun refresh(keepPosition: Boolean) {
         val query = search.text.toString()
-        results = Diagnostics.time("search") { index?.search(query, recent).orEmpty() }
+        results = Diagnostics.time("search") { index?.search(query, recent, withExtras = picker == null).orEmpty() }
         list.show(results, query.isNotBlank(), keepPosition)
     }
 

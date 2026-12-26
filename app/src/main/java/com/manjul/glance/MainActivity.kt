@@ -37,6 +37,7 @@ import android.widget.Toast
 import com.manjul.glance.core.animation.FrameLoop
 import com.manjul.glance.core.components.Sheet
 import com.manjul.glance.core.components.SheetItem
+import com.manjul.glance.core.diagnostics.DayTotals
 import com.manjul.glance.core.diagnostics.DiagnosticLog
 import com.manjul.glance.core.diagnostics.DiagnosticReport
 import com.manjul.glance.core.diagnostics.Diagnostics
@@ -57,10 +58,12 @@ import com.manjul.glance.feature.drawer.DrawerView
 import com.manjul.glance.feature.home.HomeView
 import com.manjul.glance.feature.notes.Note
 import com.manjul.glance.feature.notes.Notes
+import com.manjul.glance.feature.pocket.Accounts
 import com.manjul.glance.feature.pocket.Amount
 import com.manjul.glance.feature.pocket.Draft
 import com.manjul.glance.feature.pocket.PocketView
 import com.manjul.glance.feature.pocket.Preset
+import com.manjul.glance.feature.sets.AppSet
 import com.manjul.glance.feature.settings.Credit
 import com.manjul.glance.feature.settings.Credits
 import com.manjul.glance.feature.settings.Setting
@@ -70,6 +73,7 @@ import com.manjul.glance.integration.calendar.CalendarEvent
 import com.manjul.glance.integration.cashew.Cashew
 import com.manjul.glance.integration.github.GitHub
 import com.manjul.glance.integration.launcher.AppKey
+import com.manjul.glance.integration.launcher.AppRepository
 import com.manjul.glance.integration.system.Flashlight
 import com.manjul.glance.navigation.Workspace
 import java.io.ByteArrayOutputStream
@@ -93,17 +97,18 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private val onApps: () -> Unit = { render() }
     private var started = false
     private var batteryRegistered = false
-    private var calendarStarted = false
+    private var calendarUsed = false
     private var battery: BatteryState? = null
     private var inspector: View? = null
     private var frameWatcher: Diagnostics.FrameWatcher? = null
     private var homeSeen = false
 
-    /** A page inside settings. Going back leads to [parent], or to the usual list. */
+    /** A page inside settings. Going back leads to [parent], or to the list of pages. */
     private class Page(val title: String, val parent: Page?, val settings: () -> List<Setting>)
 
     private var page: Page? = null
     private var pendingReport = ""
+    private var setToast: Toast? = null
 
     /** Delivered only while the screen is on, so the clock costs nothing otherwise. */
     private val clockReceiver = object : BroadcastReceiver() {
@@ -127,7 +132,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         drawer = DrawerView(this, app.type, this)
         settings = SettingsView(this, app.type) { if (!leavePage()) workspace.closeSettings() }
         sheet = Sheet(this, app.type)
-        val wheel = WheelView(this, app.type, ::runWheelAction, { workspace.openSettings() }) { workspace.onWheelClosed() }
+        val wheel = WheelView(this, app.type, ::runWheelAction, ::editWheel) { workspace.onWheelClosed() }
         workspace = Workspace(this, home, dashboard, pocket, drawer, settings, wheel, sheet)
         palette = Palette.of(app.config.current)
         workspace.onCustomize = { showSettings() }
@@ -157,6 +162,10 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     override fun onStart() {
         super.onStart()
         started = true
+        Diagnostics.time("main.start") { home.batch(::begin) }
+    }
+
+    private fun begin() {
         registerReceiver(clockReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -169,14 +178,17 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     override fun onRestart() {
         super.onRestart()
+        Diagnostics.returning()
+        home.viewTreeObserver.registerFrameCommitCallback(Diagnostics::returned)
         workspace.returned()
     }
 
     private fun onMinute() {
         if (app.config.current.calendarEnabled) app.calendar.onTimeChanged()
         renderAgenda()
-        if (dashboard.isShown) refreshDashboard()
-        home.relayout()
+        renderOffer()
+        if (isDashboardOpen) refreshDashboard()
+        home.updateTime()
     }
 
     /** The repository is not even created until calendar events are switched on. */
@@ -184,12 +196,18 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         val config = app.config.current
         if (started && config.calendarEnabled) {
             app.calendar.start(config.hiddenCalendars)
-        } else if (calendarStarted) {
+            calendarUsed = true
+        } else if (calendarUsed) {
             app.calendar.stop()
-            if (!config.calendarEnabled) app.calendar.clear()
+            if (!config.calendarEnabled) {
+                app.calendar.clear()
+                calendarUsed = false
+            }
         }
-        calendarStarted = started && config.calendarEnabled
     }
+
+    /** Not isShown: that is still false in onStart, so coming back to the dashboard would show old numbers. */
+    private val isDashboardOpen get() = dashboard.visibility == View.VISIBLE
 
     /** Reads only what the visible sections need. Hidden sections never touch their data source. */
     private fun refreshDashboard() {
@@ -207,7 +225,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private fun renderDashboard() {
         val config = app.config.current
         // Nothing here is worth creating repositories for until the page is on screen.
-        if (!dashboard.isShown) return
+        if (!isDashboardOpen) return
         val sections = config.sections
         val wellbeing = Section.SCREEN_TIME in sections && usesWellbeing()
         val usage = Section.SCREEN_TIME in sections && !wellbeing
@@ -250,6 +268,10 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     override fun onResume() {
         super.onResume()
+        Diagnostics.time("main.resume", ::onShown)
+    }
+
+    private fun onShown() {
         home.setDefaultLauncher(getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME))
         // A permission may have changed while a system screen was open.
         if (app.type.isReady && workspace.isSettingsOpen) showSettings()
@@ -285,6 +307,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     override fun onStop() {
         started = false
+        Diagnostics.activityStopped()
         updateCalendar()
         // Coming back should land on Home, not on a stale drawer. Settings stay, as they open system screens.
         sheet.close(animate = false)
@@ -298,11 +321,13 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        app.apps.refresh()
+        app.apps.onLocales(newConfig.locales)
         home.relayout()
     }
 
-    private fun render() {
+    private fun render() = Diagnostics.time("main.render") { home.batch(::renderAll) }
+
+    private fun renderAll() {
         if (!app.type.isReady) return
         val config = app.config.current
         app.type.systemFont = config.systemFont
@@ -318,7 +343,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         updateBatteryReceiver()
         updateCalendar()
         renderAgenda()
-        if (dashboard.isShown) refreshDashboard()
+        if (isDashboardOpen) refreshDashboard()
         renderPocket()
         val index = app.apps.index.takeIf { app.config.isLoaded }
         if (BuildConfig.DEBUG) Inspector.indexSize = index?.entries?.size ?: 0
@@ -340,7 +365,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             settings.show(it.title, it.settings(), palette, config.haptics)
             return
         }
-        val items = if (workspace.isCustomizing) customizeSettings(config) else settingsFor(config)
+        val items = if (workspace.isCustomizing) customizeSettings(config) else settingsList()
         settings.show(if (workspace.isCustomizing) SettingsView.CUSTOMIZE else "Settings", items, palette, config.haptics)
     }
 
@@ -442,6 +467,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         val draft = app.draft.draft
         pocket.show(config, palette, draft)
         val amount = "${config.currency} ${draft.amount.display(config.currency)}"
+        renderOffer()
         home.setPendingExpense(
             when {
                 draft.amount.isZero -> null
@@ -451,7 +477,28 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         )
     }
 
+    private fun renderOffer() {
+        // An expense already begun answers the question.
+        if (!app.draft.draft.isEmpty) app.draft.dropOffer()
+        home.setExpenseOffer(app.draft.hasOffer(System.currentTimeMillis()))
+    }
+
     override fun openPocket() = workspace.openPocket()
+
+    override fun acceptExpenseOffer() {
+        val paidWith = app.draft.offeredApp?.let { app.apps.index?.get(it) }
+        dismissExpenseOffer()
+        // Without a match the account chosen last time stays.
+        val accounts = app.config.current.accounts
+        val account = paidWith?.let { Accounts.matching(it.label, accounts) ?: Accounts.matching(it.systemLabel, accounts) }
+        if (account != null) app.draft.update { it.copy(account = account) }
+        openPocket()
+    }
+
+    override fun dismissExpenseOffer() {
+        app.draft.dropOffer()
+        home.setExpenseOffer(false)
+    }
 
     override fun editDraft(change: (Draft) -> Draft) = app.draft.update(change)
 
@@ -740,7 +787,13 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     override fun launchApp(entry: AppEntry, target: Target?) = launch(entry.key, target?.bounds)
 
     private fun launch(key: AppKey, source: Rect?) {
-        if (!app.apps.launch(key, source)) toast("This app isn't available right now")
+        AppSet.idOf(key)?.let { return openSet(it) }
+        if (key == AppRepository.SETTINGS) {
+            drawer.closeKeyboard()
+            return workspace.openSettings()
+        }
+        if (!app.apps.launch(key, source)) return toast("This app isn't available right now")
+        if (app.config.current.sets.any { it.asksExpense && key in it.apps }) app.draft.offer(System.currentTimeMillis(), key)
     }
 
     override fun editFavourite(key: AppKey) {
@@ -752,13 +805,16 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         if (position > 0) items += SheetItem("Move up") { moveFavourite(key, -1) }
         if (position < config.favourites.lastIndex) items += SheetItem("Move down") { moveFavourite(key, 1) }
         items += SheetItem("Replace") { replaceFavourite(key) }
-        items += SheetItem("App info") { showInfo(key) }
+        val set = AppSet.idOf(key)
+        items += if (set != null) SheetItem("Edit set") { editSet(set) } else SheetItem("App info") { showInfo(key) }
         items += SheetItem("Remove from Home", destructive = true) { removeFavourite(key) }
         sheet.showMenu(palette, nameOf(key), items)
     }
 
     override fun showAppMenu(entry: AppEntry) {
         val key = entry.key
+        AppSet.idOf(key)?.let { return editSet(it) }
+        if (key == AppRepository.SETTINGS) return launch(key, null)
         drawer.closeKeyboard()
         val items = ArrayList<SheetItem>()
         for (shortcut in app.apps.shortcuts(key)) {
@@ -766,16 +822,8 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                 if (!app.apps.launchShortcut(shortcut)) toast("This shortcut isn't available right now")
             }
         }
-        val favourites = app.config.current.favourites
-        items += when {
-            key in favourites -> SheetItem("Remove from Home") { removeFavourite(key) }
-            favourites.size >= GlanceConfig.MAX_FAVOURITES ->
-                SheetItem("Add to Home") { toast("Home holds ${GlanceConfig.MAX_FAVOURITES} apps. Remove one first.") }
-            else -> SheetItem("Add to Home") {
-                app.config.update { it.copy(favourites = it.favourites + key) }
-                toast("${entry.label} added to Home")
-            }
-        }
+        items += if (key in app.config.current.favourites) SheetItem("Remove from Home") { removeFavourite(key) }
+        else SheetItem("Add to Home") { addFavourite(key, entry.label) }
         items += SheetItem("Rename") { rename(key) }
         items += SheetItem("App info") { showInfo(key) }
         if (app.apps.canUninstall(key)) {
@@ -792,7 +840,16 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         if (!app.apps.showInfo(key, null)) toast("App info isn't available")
     }
 
+    private fun addFavourite(key: AppKey, name: String) {
+        if (app.config.current.favourites.size >= GlanceConfig.MAX_FAVOURITES) {
+            return toast("Home holds ${GlanceConfig.MAX_FAVOURITES} apps. Remove one first.")
+        }
+        edit { it.copy(favourites = it.favourites + key) }
+        toast("$name added to Home")
+    }
+
     private fun rename(key: AppKey) {
+        AppSet.idOf(key)?.let { return renameSet(it) }
         val original = app.apps.index?.get(key)?.systemLabel
         val reset = SheetItem("Use original name") {
             sheet.close(animate = true)
@@ -864,7 +921,22 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             is WheelAction.Shortcut -> {
                 if (!app.apps.launchShortcut(action.key, action.id)) toast("This shortcut isn't available right now")
             }
+            is WheelAction.OpenSet -> openSet(action.id)
             is WheelAction.System -> runBuiltIn(action.action)
+            WheelAction.Empty -> Unit
+        }
+    }
+
+    private fun openSet(id: Int) {
+        val set = app.config.current.set(id) ?: return
+        drawer.closeKeyboard()
+        if (set.apps.isEmpty()) {
+            sheet.showMenu(palette, "${set.label} has no apps yet", listOf(
+                SheetItem("Add apps") { addToSet(id) },
+                SheetItem("Cancel") {},
+            ))
+        } else {
+            sheet.showMenu(palette, set.label, set.apps.map { key -> SheetItem(nameOf(key)) { launch(key, null) } })
         }
     }
 
@@ -966,19 +1038,37 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun pickApp(prompt: String, onPick: (AppEntry) -> Unit) {
         val fromSettings = workspace.isSettingsOpen
+        val openPage = page
         if (fromSettings) workspace.closeSettings()
         drawer.pick(prompt) { entry ->
             onPick(entry)
             workspace.closeDrawer(animate = true)
-            if (fromSettings) workspace.openSettings()
+            if (fromSettings) {
+                workspace.openSettings()
+                showPage(openPage)
+            }
         }
         workspace.openDrawer(search = false)
     }
 
     private fun editWheel(slot: Int) {
+        val config = app.config.current
+        val set = (config.wheel[slot] as? WheelAction.OpenSet)?.let { config.set(it.id) }
+        if (set != null) editSet(set.id, SheetItem("Use this direction for something else") { chooseWheelAction(slot) })
+        else chooseWheelAction(slot)
+    }
+
+    private fun chooseWheelAction(slot: Int) {
         fun set(action: WheelAction) =
             edit { c -> c.copy(wheel = c.wheel.mapIndexed { i, old -> if (i == slot) action else old }) }
-        sheet.showMenu(palette, "${WHEEL_DIRECTIONS[slot]}: ${app.config.current.wheel[slot].label}", listOf(
+        val config = app.config.current
+        sheet.showMenu(palette, "${WHEEL_DIRECTIONS[slot]}: ${config.labelOf(config.wheel[slot])}", listOf(
+            SheetItem("Set of apps") {
+                val create = { newSet { id -> set(WheelAction.OpenSet(id)) } }
+                if (config.sets.isEmpty()) create()
+                else sheet.showMenu(palette, "Which set?", config.sets.map { SheetItem(it.label) { set(WheelAction.OpenSet(it.id)) } } +
+                    SheetItem("New set") { create() })
+            },
             SheetItem("Built-in action") {
                 sheet.showMenu(palette, WHEEL_DIRECTIONS[slot], BuiltIn.entries.map { SheetItem(it.label) { set(WheelAction.System(it)) } })
             },
@@ -992,123 +1082,252 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                     })
                 }
             },
+            SheetItem("Nothing") { set(WheelAction.Empty) },
+        ))
+    }
+
+    // Sets of apps
+
+    private fun newSet(onCreated: (Int) -> Unit) {
+        if (app.config.current.sets.size >= AppSet.MAX_SETS) return toast("Glance holds ${AppSet.MAX_SETS} sets. Delete one first.")
+        sheet.showInput(palette, "Name, such as Payments", "", save = { name ->
+            if (name.isNotEmpty()) {
+                edit { it.withNewSet(name) }
+                val id = app.config.current.sets.lastOrNull()?.id ?: return@showInput
+                onCreated(id)
+                addToSet(id)
+            }
+        }, extra = emptyList(), saveLabel = "Choose apps")
+    }
+
+    private fun changeSet(id: Int, change: (AppSet) -> AppSet) = edit { it.changeSet(id, change) }
+
+    /** The app list stays open, so a whole set is chosen in one go. Choosing an app again takes it out. */
+    private fun addToSet(id: Int) {
+        if (workspace.isSettingsOpen) workspace.closeSettings()
+        askForSetApps(id)
+        drawer.clearQuery()
+        workspace.openDrawer(search = false)
+    }
+
+    private fun askForSetApps(id: Int) {
+        val set = app.config.current.set(id) ?: return
+        val prompt = if (set.apps.isEmpty()) "Tap apps for ${set.label}" else "${set.label}: ${set.apps.size} chosen"
+        drawer.pick(prompt) { entry ->
+            val chosen = entry.key in set.apps
+            if (!chosen && set.apps.size >= AppSet.MAX_APPS) {
+                toast("A set holds ${AppSet.MAX_APPS} apps. Remove one first.")
+                return@pick
+            }
+            changeSet(id) { it.copy(apps = if (chosen) it.apps - entry.key else it.apps + entry.key) }
+            // Replaced, not queued: several apps are chosen in a row.
+            setToast?.cancel()
+            setToast = Toast.makeText(this, "${entry.label} ${if (chosen) "removed" else "added"}", Toast.LENGTH_SHORT).also { it.show() }
+            drawer.clearQuery()
+            askForSetApps(id)
+        }
+    }
+
+    private fun editSet(id: Int, extra: SheetItem? = null) {
+        val config = app.config.current
+        val set = config.set(id) ?: return
+        drawer.closeKeyboard()
+        sheet.showMenu(palette, set.label, listOfNotNull(
+            SheetItem("Apps: ${set.apps.size}") { if (set.apps.isEmpty()) addToSet(id) else editSetApps(id) },
+            if (set.key in config.favourites) SheetItem("Remove from Home") { removeFavourite(set.key) }
+            else SheetItem("Add to Home") { addFavourite(set.key, set.label) },
+            SheetItem("Offer to add an expense after: ${if (set.asksExpense) "On" else "Off"}") {
+                changeSet(id) { it.copy(asksExpense = !it.asksExpense) }
+                editSet(id, extra)
+            },
+            SheetItem("Rename") { renameSet(id) },
+            extra,
+            SheetItem("Delete set", destructive = true) { edit { it.withoutSet(id) } },
+        ))
+    }
+
+    private fun renameSet(id: Int) {
+        val set = app.config.current.set(id) ?: return
+        sheet.showInput(palette, "Rename", set.label, save = { name ->
+            if (name.isNotEmpty()) changeSet(id) { it.copy(label = name.take(AppSet.MAX_NAME)) }
+        }, extra = emptyList())
+    }
+
+    private fun editSetApps(id: Int) {
+        val set = app.config.current.set(id) ?: return
+        sheet.showMenu(palette, "Apps in ${set.label}", set.apps.map { key -> SheetItem(nameOf(key)) { editSetApp(set, key) } } +
+            SheetItem("Add apps") { addToSet(id) })
+    }
+
+    private fun editSetApp(set: AppSet, key: AppKey) {
+        val at = set.apps.indexOf(key)
+        fun move(step: Int) = changeSet(set.id) { old ->
+            val list = old.apps.toMutableList()
+            val from = list.indexOf(key)
+            if (from >= 0 && from + step in list.indices) list.add(from + step, list.removeAt(from))
+            old.copy(apps = list)
+        }
+        sheet.showMenu(palette, "${nameOf(key)} in ${set.label}", listOfNotNull(
+            if (at > 0) SheetItem("Move up") { move(-1) } else null,
+            if (at < set.apps.lastIndex) SheetItem("Move down") { move(1) } else null,
+            SheetItem("Remove from set", destructive = true) { changeSet(set.id) { it.copy(apps = it.apps - key) } },
         ))
     }
 
     // Settings
 
-    private fun settingsFor(config: GlanceConfig): List<Setting> {
-        return listOf(
-            Setting.Heading("Appearance"),
-            Setting.Choice("Theme", if (config.theme == ThemeMode.DARK) "Dark" else "Light") {
-                edit { it.copy(theme = if (it.theme == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK, textColor = null) }
-            },
-            Setting.Choice("Background", if (config.wallpaper) "Wallpaper" else "Solid") { edit { it.copy(wallpaper = !it.wallpaper) } },
-            Setting.Choice("Accent", accentName(config.accent)) { chooseAccent() },
-            Setting.Choice("Text colour", config.textColor?.let { "#%06X".format(it and 0xFFFFFF) } ?: "Theme") { chooseTextColor() },
-            toggle("High contrast", config.highContrast) { it.copy(highContrast = !it.highContrast) },
-            Setting.Choice("Typeface", if (config.systemFont) "System" else "Hanken Grotesk") {
-                edit { it.copy(systemFont = !it.systemFont) }
-            },
-            toggle("Status bar", config.showStatusBar) { it.copy(showStatusBar = !it.showStatusBar) },
-            Setting.Heading("Home"),
-            Setting.Choice("Customize with preview", "") {
-                workspace.closeSettings()
-                workspace.openCustomize()
-            },
-            toggle("Clock", config.showClock) { it.copy(showClock = !it.showClock) },
-            toggle("Date", config.showDate) { it.copy(showDate = !it.showDate) },
-            toggle("Battery", config.showBattery) { it.copy(showBattery = !it.showBattery) },
-            Setting.Heading("App drawer"),
-            Setting.Stepper("Text size", "${config.drawerTextSp}") { step ->
-                edit { it.copy(drawerTextSp = (it.drawerTextSp + step * 2).coerceIn(GlanceConfig.DRAWER_TEXT_RANGE)) }
-            },
-            Setting.Choice("Alignment", config.drawerAlign.title()) {
-                edit { it.copy(drawerAlign = it.drawerAlign.next()) }
-            },
-            toggle("Open a single result", config.autoLaunchSingleResult) {
-                it.copy(autoLaunchSingleResult = !it.autoLaunchSingleResult)
-            },
-            toggle("Letter strip", config.fastScroller) { it.copy(fastScroller = !it.fastScroller) },
-            Setting.Heading("Gestures"),
-            Setting.Choice("Double tap", config.doubleTap.title()) { edit { it.copy(doubleTap = it.doubleTap.next()) } },
-            Setting.Choice("Swipe down", config.swipeDown.title()) { edit { it.copy(swipeDown = it.swipeDown.next()) } },
-            Setting.Choice("Swipe right opens", if (config.swapPages) "Pocket" else "Dashboard") {
-                edit { it.copy(swapPages = !it.swapPages) }
-            },
-            Setting.Choice("Swipe left opens", if (config.swapPages) "Dashboard" else "Pocket") {
-                edit { it.copy(swapPages = !it.swapPages) }
-            },
-            Setting.Stepper("Animation speed", if (config.motionSpeed == 0) "Off" else "${config.motionSpeed}%") { step ->
-                edit { it.copy(motionSpeed = (it.motionSpeed + step * 25).coerceIn(GlanceConfig.MOTION_RANGE)) }
-            },
-            Setting.Stepper("Hold time (ms)", "${config.longPressMs}") { step ->
-                edit { it.copy(longPressMs = (it.longPressMs + step * 50).coerceIn(GlanceConfig.LONG_PRESS_RANGE)) }
-            },
-            toggle("Haptics", config.haptics) { it.copy(haptics = !it.haptics) },
-            Setting.Heading("Action wheel"),
-            Setting.Stepper("Size", "${config.wheelRadiusDp}") { step ->
-                edit { it.copy(wheelRadiusDp = (it.wheelRadiusDp + step * 8).coerceIn(GlanceConfig.WHEEL_RADIUS_RANGE)) }
-            },
-            *WHEEL_DIRECTIONS.mapIndexed { i, name ->
-                Setting.Choice(name, config.wheel[i].label) { editWheel(i) }
-            }.toTypedArray(),
-            Setting.Stepper("Focus minutes", "${config.focusMinutes}") { step ->
-                edit { it.copy(focusMinutes = (it.focusMinutes + step * 5).coerceIn(GlanceConfig.FOCUS_RANGE)) }
-            },
-            Setting.Heading("Notes"),
-            Setting.Choice("Notes app", notesEntry()?.label ?: "Not installed") { chooseNotesApp() },
-            Setting.Heading("Dashboard"),
-            Setting.Choice("Sections", "${config.sections.size}") { chooseSections() },
-            Setting.Choice("Screen time", if (usesWellbeing()) "Digital Wellbeing" else "Measured by Glance") { chooseScreenTimeSource() },
-            Setting.Heading("Calendar"),
-            Setting.Choice("Calendar events", if (config.calendarEnabled) "On" else "Off") {
-                if (config.calendarEnabled) edit { it.copy(calendarEnabled = false) } else enableCalendar()
-            },
-            toggle("Next event on Home", config.showNextEvent) { it.copy(showNextEvent = !it.showNextEvent) },
-            Setting.Choice("Choose calendars", "") {
-                if (config.calendarEnabled) chooseCalendars() else enableCalendar()
-            },
-            Setting.Heading("Pocket"),
-            Setting.Choice("Submitting", if (config.cashewInstant) "Instant" else "Cashew form") { chooseSubmission() },
-            Setting.Choice("Currency", config.currency) {
-                sheet.showInput(palette, "Currency code", config.currency, save = { text ->
-                    if (text.isNotEmpty()) edit { it.copy(currency = text.uppercase().take(5)) }
-                }, extra = emptyList())
-            },
-            Setting.Choice("Categories", "${config.categories.size}") {
-                editNames("Categories", app.config.current.categories) { c, names -> c.copy(categories = names) }
-            },
-            Setting.Choice("Accounts", "${config.accounts.size}") {
-                editNames("Accounts", app.config.current.accounts) { c, names -> c.copy(accounts = names) }
-            },
-            Setting.Choice("Presets", "${config.presets.size}") { editPresets() },
-            Setting.Heading("Permissions"),
-            Setting.Choice("Calendar", allowed(checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)) {
-                openOwnAppInfo()
-            },
-            Setting.Choice("Usage access", allowed(app.screenTime.isPermitted)) { enableScreenTime() },
-            Setting.Heading("Diagnostics"),
-            toggle("Record on this phone", config.diagnostics) { it.copy(diagnostics = !it.diagnostics) },
-            Setting.Choice("Speed, crashes and errors", "") { openDiagnostics() },
-            Setting.Heading("System"),
-            Setting.Choice("Export settings", "") { exportSettings() },
-            Setting.Choice("Import settings", "") { importSettings() },
-            Setting.Choice("Default launcher", "") { chooseDefaultLauncher() },
-            Setting.Choice("Reset settings", "") { confirmReset() },
-            Setting.Heading("About"),
-            Setting.Choice("Source code", "GitHub") { openWeb(Credits.SOURCE) },
-            Setting.Choice("Licences", "") { openLicences() },
-            Setting.Choice("Version", BuildConfig.VERSION_NAME, if (BuildConfig.DEBUG) ::showDeveloperMenu else null) {
-                openOwnAppInfo()
-            },
-        )
+    /** The first page. Everything else is one tap further, on a page of its own. */
+    private fun settingsList(): List<Setting> = listOf(
+        settingsPage("Appearance", ::appearanceSettings),
+        settingsPage("Home", ::homeSettings),
+        settingsPage("App drawer", ::drawerSettings),
+        settingsPage("Gestures", ::gestureSettings),
+        settingsPage("Action wheel", ::wheelSettings),
+        settingsPage("Sets of apps", ::setSettings),
+        settingsPage("Dashboard", ::dashboardSettings),
+        settingsPage("Calendar", ::calendarSettings),
+        settingsPage("Pocket", ::pocketSettings),
+        settingsPage("System", ::systemSettings),
+        settingsPage("About") { aboutSettings() },
+    )
+
+    /** Pages read the configuration each time they are shown, so they follow every change. */
+    private fun settingsPage(title: String, content: (GlanceConfig) -> List<Setting>) = Setting.Choice(title, "") {
+        showPage(Page(title, null) { content(app.config.current) })
     }
+
+    private fun appearanceSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Theme", if (config.theme == ThemeMode.DARK) "Dark" else "Light") {
+            edit { it.copy(theme = if (it.theme == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK, textColor = null) }
+        },
+        Setting.Choice("Background", if (config.wallpaper) "Wallpaper" else "Solid") { edit { it.copy(wallpaper = !it.wallpaper) } },
+        Setting.Choice("Accent", accentName(config.accent)) { chooseAccent() },
+        Setting.Choice("Text colour", config.textColor?.let { "#%06X".format(it and 0xFFFFFF) } ?: "Theme") { chooseTextColor() },
+        toggle("High contrast", config.highContrast) { it.copy(highContrast = !it.highContrast) },
+        Setting.Choice("Typeface", if (config.systemFont) "System" else "Hanken Grotesk") {
+            edit { it.copy(systemFont = !it.systemFont) }
+        },
+        toggle("Status bar", config.showStatusBar) { it.copy(showStatusBar = !it.showStatusBar) },
+    )
+
+    private fun homeSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Customize with preview", "") {
+            workspace.closeSettings()
+            workspace.openCustomize()
+        },
+        toggle("Clock", config.showClock) { it.copy(showClock = !it.showClock) },
+        toggle("Date", config.showDate) { it.copy(showDate = !it.showDate) },
+        toggle("Battery", config.showBattery) { it.copy(showBattery = !it.showBattery) },
+    )
+
+    private fun drawerSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Stepper("Text size", "${config.drawerTextSp}") { step ->
+            edit { it.copy(drawerTextSp = (it.drawerTextSp + step * 2).coerceIn(GlanceConfig.DRAWER_TEXT_RANGE)) }
+        },
+        Setting.Choice("Alignment", config.drawerAlign.title()) {
+            edit { it.copy(drawerAlign = it.drawerAlign.next()) }
+        },
+        toggle("Open a single result", config.autoLaunchSingleResult) {
+            it.copy(autoLaunchSingleResult = !it.autoLaunchSingleResult)
+        },
+        toggle("Letter strip", config.fastScroller) { it.copy(fastScroller = !it.fastScroller) },
+    )
+
+    private fun gestureSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Double tap", config.doubleTap.title()) { edit { it.copy(doubleTap = it.doubleTap.next()) } },
+        Setting.Choice("Swipe down", config.swipeDown.title()) { edit { it.copy(swipeDown = it.swipeDown.next()) } },
+        Setting.Choice("Swipe right opens", if (config.swapPages) "Pocket" else "Dashboard") {
+            edit { it.copy(swapPages = !it.swapPages) }
+        },
+        Setting.Choice("Swipe left opens", if (config.swapPages) "Dashboard" else "Pocket") {
+            edit { it.copy(swapPages = !it.swapPages) }
+        },
+        Setting.Stepper("Animation speed", if (config.motionSpeed == 0) "Off" else "${config.motionSpeed}%") { step ->
+            edit { it.copy(motionSpeed = (it.motionSpeed + step * 25).coerceIn(GlanceConfig.MOTION_RANGE)) }
+        },
+        Setting.Stepper("Hold time (ms)", "${config.longPressMs}") { step ->
+            edit { it.copy(longPressMs = (it.longPressMs + step * 50).coerceIn(GlanceConfig.LONG_PRESS_RANGE)) }
+        },
+        toggle("Haptics", config.haptics) { it.copy(haptics = !it.haptics) },
+    )
+
+    private fun wheelSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Stepper("Size", "${config.wheelRadiusDp}") { step ->
+            edit { it.copy(wheelRadiusDp = (it.wheelRadiusDp + step * 8).coerceIn(GlanceConfig.WHEEL_RADIUS_RANGE)) }
+        },
+        *WHEEL_DIRECTIONS.mapIndexed { i, name ->
+            Setting.Choice(name, config.labelOf(config.wheel[i])) { editWheel(i) }
+        }.toTypedArray(),
+        Setting.Stepper("Focus minutes", "${config.focusMinutes}") { step ->
+            edit { it.copy(focusMinutes = (it.focusMinutes + step * 5).coerceIn(GlanceConfig.FOCUS_RANGE)) }
+        },
+    )
+
+    private fun setSettings(config: GlanceConfig): List<Setting> = listOf(
+        *config.sets.map { set -> Setting.Choice(set.label, "${set.apps.size}") { editSet(set.id) } }.toTypedArray(),
+        Setting.Choice("New set", "") { newSet {} },
+    )
+
+    private fun dashboardSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Sections", "${config.sections.size}") { chooseSections() },
+        Setting.Choice("Screen time", if (usesWellbeing()) "Digital Wellbeing" else "Measured by Glance") { chooseScreenTimeSource() },
+        Setting.Choice("Notes app", notesEntry()?.label ?: "Not installed") { chooseNotesApp() },
+    )
+
+    private fun calendarSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Calendar events", if (config.calendarEnabled) "On" else "Off") {
+            if (config.calendarEnabled) edit { it.copy(calendarEnabled = false) } else enableCalendar()
+        },
+        toggle("Next event on Home", config.showNextEvent) { it.copy(showNextEvent = !it.showNextEvent) },
+        Setting.Choice("Choose calendars", "") {
+            if (config.calendarEnabled) chooseCalendars() else enableCalendar()
+        },
+    )
+
+    private fun pocketSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Submitting", if (config.cashewInstant) "Instant" else "Cashew form") { chooseSubmission() },
+        Setting.Choice("Currency", config.currency) {
+            sheet.showInput(palette, "Currency code", config.currency, save = { text ->
+                if (text.isNotEmpty()) edit { it.copy(currency = text.uppercase().take(5)) }
+            }, extra = emptyList())
+        },
+        Setting.Choice("Categories", "${config.categories.size}") {
+            editNames("Categories", app.config.current.categories) { c, names -> c.copy(categories = names) }
+        },
+        Setting.Choice("Accounts", "${config.accounts.size}") {
+            editNames("Accounts", app.config.current.accounts) { c, names -> c.copy(accounts = names) }
+        },
+        Setting.Choice("Presets", "${config.presets.size}") { editPresets() },
+    )
+
+    private fun systemSettings(config: GlanceConfig): List<Setting> = listOf(
+        Setting.Choice("Default launcher", "") { chooseDefaultLauncher() },
+        Setting.Heading("Permissions"),
+        Setting.Choice("Calendar", allowed(checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)) {
+            openOwnAppInfo()
+        },
+        Setting.Choice("Usage access", allowed(app.screenTime.isPermitted)) { enableScreenTime() },
+        Setting.Heading("Diagnostics"),
+        toggle("Record on this phone", config.diagnostics) { it.copy(diagnostics = !it.diagnostics) },
+        Setting.Choice("Speed, crashes and errors", "") { openDiagnostics() },
+        Setting.Heading("Backup"),
+        Setting.Choice("Export settings", "") { exportSettings() },
+        Setting.Choice("Import settings", "") { importSettings() },
+        Setting.Choice("Reset settings", "") { confirmReset() },
+    )
+
+    private fun aboutSettings(): List<Setting> = listOf(
+        Setting.Choice("Source code", "GitHub") { openWeb(Credits.SOURCE) },
+        Setting.Choice("Licences", "") { openLicences() },
+        Setting.Choice("Version", BuildConfig.VERSION_NAME, if (BuildConfig.DEBUG) ::showDeveloperMenu else null) {
+            openOwnAppInfo()
+        },
+    )
 
     private fun openDiagnostics() = Diagnostics.read(this) { log, report ->
         if (!workspace.isSettingsOpen || workspace.isCustomizing) return@read
         pendingReport = report
-        showPage(Page("Diagnostics", null) { diagnosticsSettings(log) })
+        showPage(Page("Diagnostics", page) { diagnosticsSettings(log) })
     }
 
     private fun showPage(next: Page?) {
@@ -1125,7 +1344,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun openLicences() {
         lateinit var list: Page
-        list = Page("Licences", null) {
+        list = Page("Licences", page) {
             buildList {
                 for (credit in Credits.all) {
                     add(Setting.Heading(credit.name))
@@ -1157,12 +1376,16 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private fun openWeb(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser found")
 
     private fun diagnosticsSettings(log: DiagnosticLog): List<Setting> = buildList {
-        val totals = log.totals()
+        // Older builds are in the full report.
+        val totals = log.builds().firstOrNull()?.let(log::totals) ?: DayTotals()
         add(Setting.Heading("Last ${DiagnosticLog.KEEP_DAYS} days"))
         for ((kind, found) in log.incidents.groupBy { it.kind }) add(Setting.Info(kind.replaceFirstChar(Char::uppercase), "${found.size}"))
         if (log.incidents.isEmpty()) add(Setting.Info("Crashes and freezes", "None"))
         totals.work[DiagnosticReport.COLD_START]?.let {
             add(Setting.Info("Start", "%.0f ms, worst %.0f".format(it.percentile(50), it.worst)))
+        }
+        totals.work[DiagnosticReport.RETURN]?.let {
+            add(Setting.Info("Return to Home", "%.0f ms, worst %.0f".format(it.percentile(50), it.worst)))
         }
         // A share of a handful of frames says nothing; the full report still lists them.
         val measured = totals.frames.filterValues { it.timing.count >= MIN_FRAMES }
@@ -1172,7 +1395,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             add(Setting.Info(name.replaceFirstChar(Char::uppercase), share))
         }
         if (totals.work.isNotEmpty()) add(Setting.Heading("Slowest work, 9 of 10 within"))
-        for ((name, timing) in totals.work.entries.filter { it.key != DiagnosticReport.COLD_START }.sortedByDescending { it.value.percentile(90) }.take(6)) {
+        for ((name, timing) in totals.work.entries.filter { !it.key.startsWith("start.") }.sortedByDescending { it.value.percentile(90) }.take(6)) {
             add(Setting.Info(name, "%.0f ms".format(timing.percentile(90))))
         }
         if (totals.problems.isNotEmpty()) add(Setting.Heading("Handled errors"))
@@ -1206,7 +1429,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             for (surface in listOf(home, dashboard, pocket, drawer, settings)) surface.invalidate()
         }
     } + listOf(
-        SheetItem("Add 500 test apps until the next refresh") { app.apps.padForTesting(500) },
+        SheetItem("Add 500 test apps until an app changes") { app.apps.padForTesting(500) },
         SheetItem("Clear caches") { app.apps.clearCache() },
         SheetItem("Freeze for 15 seconds") { Thread.sleep(15_000) },
         SheetItem("Crash now") { throw IllegalStateException("Test crash") },

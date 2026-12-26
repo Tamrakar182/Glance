@@ -3,6 +3,7 @@ package com.manjul.glance.core.storage
 import com.manjul.glance.feature.actionwheel.WheelAction
 import com.manjul.glance.feature.dashboard.Section
 import com.manjul.glance.feature.pocket.Preset
+import com.manjul.glance.feature.sets.AppSet
 import com.manjul.glance.integration.launcher.AppKey
 import com.manjul.glance.integration.weather.City
 import org.junit.Assert.assertEquals
@@ -14,7 +15,8 @@ class GlanceConfigTest {
 
     @Test fun roundTrips() {
         val config = GlanceConfig(
-            favourites = listOf(key), aliases = mapOf(key to "Näme \"q\""),
+            favourites = listOf(key, AppSet(2, "").key), sets = listOf(AppSet(2, "Pay | \"q\"", listOf(key), true), AppSet(5, "Rides")),
+            aliases = mapOf(key to "Näme \"q\""),
             theme = ThemeMode.LIGHT, accent = 0xFF112233.toInt(), systemFont = true, homeAlign = Align.RIGHT,
             drawerAlign = Align.CENTER, homeTextSp = 40, homeWeight = 300, homeSpacingDp = 20,
             homePosition = VerticalPosition.TOP, wallpaper = false, wallpaperDim = 70, fastScroller = true,
@@ -23,13 +25,35 @@ class GlanceConfigTest {
             showNextEvent = false, hiddenCalendars = setOf(3, 9), currency = "USD", categories = listOf("A", "B"),
             accounts = emptyList(), presets = listOf(Preset("Tea", null, "30.5"), Preset("Bus", "Transport")),
             screenTimeInGlance = true, cashewInstant = true, trustedCashewSigner = "ab",
-            wheel = WheelAction.DEFAULTS.reversed(), wheelRadiusDp = 140, focusMinutes = 50, notesApp = key,
+            wheel = WheelAction.DEFAULTS.reversed().drop(1) + WheelAction.OpenSet(5), wheelRadiusDp = 140, focusMinutes = 50, notesApp = key,
             sections = listOf(Section.BATTERY, Section.TODAY), collapsedSections = setOf(Section.TODAY),
             city = City("Kathmandu", "Nepal", "27.70", "85.32"), githubUser = "octocat",
             swipeDown = DoubleTapAction.DRAWER, swapPages = true, motionSpeed = 50, diagnostics = false, highContrast = true,
             textColor = 0xFFABCDEF.toInt(),
         )
         assertEquals(config, GlanceConfig.fromJson(config.toJson()))
+    }
+
+    @Test fun deletingASetClearsHomeAndTheWheel() {
+        val made = GlanceConfig(favourites = listOf(key)).withNewSet("Payments").withNewSet("Rides")
+        assertEquals(listOf(1, 2), made.sets.map { it.id })
+        val used = made.copy(
+            favourites = made.favourites + made.sets.map { it.key },
+            wheel = made.wheel.mapIndexed { i, old -> if (i < 2) WheelAction.OpenSet(i + 1) else old },
+        )
+        val left = used.withoutSet(1)
+        assertEquals(listOf(key, AppSet(2, "").key), left.favourites)
+        assertEquals(WheelAction.Empty, left.wheel[0])
+        assertEquals("Rides", left.labelOf(left.wheel[1]))
+    }
+
+    @Test fun referencesToUnknownSetsAreDropped() {
+        val config = GlanceConfig.fromJson(
+            """{"version":1,"favourites":["set/9#0"],"wheel":["set:9"],"sets":[{"id":0,"name":"x"},{"id":1,"name":"A","apps":["set/1#0","bad"]}]}""",
+        )!!
+        assertEquals(emptyList<AppKey>(), config.favourites)
+        assertEquals(listOf(WheelAction.Empty) + WheelAction.DEFAULTS.drop(1), config.wheel)
+        assertEquals(listOf(AppSet(1, "A")), config.sets)
     }
 
     @Test fun rejectsGarbageMissingAndNewerVersions() {
