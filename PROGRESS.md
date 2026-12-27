@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-27. All eight phases are built. 0.6.0 is out and 0.7.0 is ready to tag.
+Last updated: 2026-12-27. All eight phases are built. 0.7.0 is the latest release.
 
 ## Done
 - **0–1.** Home, favourites, drawer, search, menus, rename, settings, install/remove handling, HOME role.
@@ -42,6 +42,5 @@ Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 - Which Cashew version is on the phone, and the exact account and category names in it?
 
 ## Next steps
-1. Tag `v0.6.0` (`docs/RELEASING.md`).
-2. Use it on the phone for a few days.
-3. Save the diagnostics report from Settings, System. Compare it with 0.3.0, and use its frame times and cold start to decide whether a baseline profile is worth adding.
+1. Use 0.7.0 on the phone for a few days.
+2. Save the diagnostics report from Settings, System. Compare it with 0.3.0, and use its frame times and cold start to decide whether a baseline profile is worth adding.
