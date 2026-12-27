@@ -2,6 +2,10 @@
 
 The release workflow uses the section named after the version as the release notes.
 
+## Unreleased
+
+- The app ID is now `np.com.manjultamrakar.glance`, so Android installs it as a new app beside the old one. Export the settings from the old one, import them here, choose Glance as the Home app again and then remove the old one.
+
 ## 0.5.0
 
 - The Action Wheel shares its circle between the actions you have, from one to eight. Empty directions are gone; existing ones are removed and the rest close the gap.

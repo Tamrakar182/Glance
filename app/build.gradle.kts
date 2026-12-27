@@ -13,11 +13,11 @@ fun signing(key: String, variable: String): String? =
 val keystore = signing("storeFile", "GLANCE_KEYSTORE")
 
 android {
-    namespace = "com.manjul.glance"
+    namespace = "np.com.manjultamrakar.glance"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.manjul.glance"
+        applicationId = "np.com.manjultamrakar.glance"
         manifestPlaceholders["label"] = "Glance"
         minSdk = 29
         targetSdk = 37

@@ -20,7 +20,7 @@ A typography-first Android launcher in pure Kotlin on Canvas. Read `PROGRESS.md`
 ## Commands
 - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
 - `./gradlew :app:assembleRelease` (R8, unsigned)
-- Instrumentation: `:app:assembleDebugAndroidTest`, `adb install -r` both APKs, then `adb shell am instrument -w com.manjul.glance.debug.test/androidx.test.runner.AndroidJUnitRunner`. Do not use `connectedAndroidTest`; it runs on every connected device and uninstalls Glance.
+- Instrumentation: `:app:assembleDebugAndroidTest`, `adb install -r` both APKs, then `adb shell am instrument -w np.com.manjultamrakar.glance.debug.test/androidx.test.runner.AndroidJUnitRunner`. Do not use `connectedAndroidTest`; it runs on every connected device and uninstalls Glance.
 
 ## Code conventions
 - Main thread owns all state. Disk and PackageManager work goes to `GlanceApplication.io`, one thread, in order.
