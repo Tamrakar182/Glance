@@ -22,7 +22,9 @@ One module, one activity, one root view.
 - The `cache` preferences hold app labels and recents and can be deleted at any time.
 
 - Stores outlive the activity and report through `GlanceApplication.dataListener`, which the activity clears when destroyed. `LauncherTest` checks that a recreated activity is freed.
-- `AppSet` lives in the configuration. Its `key` is an `AppKey` with the package `set`, so favourites and search treat it like an app; `MainActivity.launch` opens its list instead.
+- `AppSet` lives in the configuration. Its `key` is an `AppKey` with the package `set`, so favourites and search treat it like an app; `MainActivity.launch` opens it as a wheel instead.
+- `WheelView` shows the wheel, a set, or either one being arranged. It works on its own copy of the configuration while open and reports each swap, which `GlanceConfig.withSwapped` then saves.
+- `AppIcons` reads the icons of apps on the wheel and in sets on the io thread, after Home is drawn. They stay in memory only, and are read again after the app changes.
 - App changes are read per package. The whole list is read only at the start, when the language changes and when a work profile changes.
 - The calendar observer stays registered while Glance is off screen, but only notes that something changed.
 - `HomeView.batch` turns several changes into one layout.

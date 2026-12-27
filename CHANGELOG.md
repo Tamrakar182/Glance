@@ -2,7 +2,7 @@
 
 The release workflow uses the section named after the version as the release notes.
 
-## Unreleased
+## 0.5.0
 
 - The Action Wheel shares its circle between the actions you have, from one to eight. Empty directions are gone; existing ones are removed and the rest close the gap.
 - A set of apps opens as a wheel of its own. Let go on it and choose, or pause on it and keep dragging. From Home and search it opens the same way.
