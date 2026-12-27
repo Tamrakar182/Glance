@@ -48,7 +48,9 @@ import com.manjul.glance.core.storage.GlanceConfig
 import com.manjul.glance.core.storage.ThemeMode
 import com.manjul.glance.core.theme.Palette
 import com.manjul.glance.feature.actionwheel.BuiltIn
+import com.manjul.glance.feature.actionwheel.Glyphs
 import com.manjul.glance.feature.actionwheel.WheelAction
+import com.manjul.glance.feature.actionwheel.WheelMath
 import com.manjul.glance.feature.actionwheel.WheelView
 import com.manjul.glance.feature.dashboard.DashboardState
 import com.manjul.glance.feature.dashboard.DashboardView
@@ -64,6 +66,7 @@ import com.manjul.glance.feature.pocket.Draft
 import com.manjul.glance.feature.pocket.PocketView
 import com.manjul.glance.feature.pocket.Preset
 import com.manjul.glance.feature.sets.AppSet
+import com.manjul.glance.feature.sets.SetIcon
 import com.manjul.glance.feature.settings.Credit
 import com.manjul.glance.feature.settings.Credits
 import com.manjul.glance.feature.settings.Setting
@@ -82,7 +85,7 @@ import java.io.InputStream
 import java.time.ZoneId
 
 class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, DashboardView.Actions,
-    PocketView.Actions, DataListener {
+    PocketView.Actions, WheelView.Actions, DataListener {
     private val app get() = application as GlanceApplication
     private lateinit var home: HomeView
     private lateinit var dashboard: DashboardView
@@ -130,9 +133,9 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         pocket = PocketView(this, app.type, this)
         app.dataListener = this
         drawer = DrawerView(this, app.type, this)
-        settings = SettingsView(this, app.type) { if (!leavePage()) workspace.closeSettings() }
+        settings = SettingsView(this, app.type) { workspace.goBack() }
         sheet = Sheet(this, app.type)
-        val wheel = WheelView(this, app.type, ::runWheelAction, ::editWheel) { workspace.onWheelClosed() }
+        val wheel = WheelView(this, app.type, app.apps.icons, this)
         workspace = Workspace(this, home, dashboard, pocket, drawer, settings, wheel, sheet)
         palette = Palette.of(app.config.current)
         workspace.onCustomize = { showSettings() }
@@ -353,10 +356,19 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             home.viewTreeObserver.registerFrameCommitCallback {
                 Diagnostics.homeDrawn()
                 Diagnostics.save(this)
+                workspace.post(::loadIcons)
             }
+        } else if (homeSeen) {
+            loadIcons()
         }
         drawer.show(config, palette, index, app.apps.recent)
         showSettings()
+    }
+
+    /** Ahead of the wheel, but never ahead of Home. Icons already in memory cost nothing. */
+    private fun loadIcons() {
+        val config = app.config.current
+        app.apps.icons.load(config.wheel.mapNotNull(WheelAction::appKey) + config.sets.flatMap { it.apps })
     }
 
     private fun showSettings() {
@@ -366,7 +378,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             return
         }
         val items = if (workspace.isCustomizing) customizeSettings(config) else settingsList()
-        settings.show(if (workspace.isCustomizing) SettingsView.CUSTOMIZE else "Settings", items, palette, config.haptics)
+        settings.show(if (workspace.isCustomizing) SettingsView.CUSTOMIZE else SettingsView.ROOT, items, palette, config.haptics)
     }
 
     /** The backdrop sits behind every surface, so Home itself draws only text. */
@@ -834,7 +846,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         sheet.showMenu(palette, entry.label, items)
     }
 
-    private fun nameOf(key: AppKey) = app.apps.index?.get(key)?.label ?: app.config.current.aliases[key] ?: key.packageName
+    override fun nameOf(key: AppKey) = app.apps.index?.get(key)?.label ?: app.config.current.aliases[key] ?: key.packageName
 
     private fun showInfo(key: AppKey) {
         if (!app.apps.showInfo(key, null)) toast("App info isn't available")
@@ -915,7 +927,11 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     // Action wheel
 
-    private fun runWheelAction(action: WheelAction) {
+    override fun onSwapped(setId: Int?, a: Int, b: Int) = edit { it.withSwapped(setId, a, b) }
+
+    override fun onWheelClosed() = workspace.onWheelClosed()
+
+    override fun runWheelAction(action: WheelAction) {
         when (action) {
             is WheelAction.App -> launch(action.key, null)
             is WheelAction.Shortcut -> {
@@ -923,7 +939,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             }
             is WheelAction.OpenSet -> openSet(action.id)
             is WheelAction.System -> runBuiltIn(action.action)
-            WheelAction.Empty -> Unit
         }
     }
 
@@ -936,7 +951,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                 SheetItem("Cancel") {},
             ))
         } else {
-            sheet.showMenu(palette, set.label, set.apps.map { key -> SheetItem(nameOf(key)) { launch(key, null) } })
+            workspace.openSet(app.config.current, palette, set)
         }
     }
 
@@ -1051,18 +1066,20 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         workspace.openDrawer(search = false)
     }
 
-    private fun editWheel(slot: Int) {
+    override fun editWheel(slot: Int) {
         val config = app.config.current
-        val set = (config.wheel[slot] as? WheelAction.OpenSet)?.let { config.set(it.id) }
-        if (set != null) editSet(set.id, SheetItem("Use this direction for something else") { chooseWheelAction(slot) })
+        val set = (config.wheel.getOrNull(slot) as? WheelAction.OpenSet)?.let { config.set(it.id) }
+        if (set != null) editSet(set.id, SheetItem("Change or remove from wheel") { chooseWheelAction(slot) })
         else chooseWheelAction(slot)
     }
 
+    /** A [slot] just past the last one adds a direction. */
     private fun chooseWheelAction(slot: Int) {
-        fun set(action: WheelAction) =
-            edit { c -> c.copy(wheel = c.wheel.mapIndexed { i, old -> if (i == slot) action else old }) }
+        fun set(action: WheelAction) = edit { it.withWheelAction(slot, action) }
         val config = app.config.current
-        sheet.showMenu(palette, "${WHEEL_DIRECTIONS[slot]}: ${config.labelOf(config.wheel[slot])}", listOf(
+        val old = config.wheel.getOrNull(slot)
+        val title = old?.let(config::labelOf) ?: "New action"
+        sheet.showMenu(palette, title, listOfNotNull(
             SheetItem("Set of apps") {
                 val create = { newSet { id -> set(WheelAction.OpenSet(id)) } }
                 if (config.sets.isEmpty()) create()
@@ -1070,9 +1087,11 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                     SheetItem("New set") { create() })
             },
             SheetItem("Built-in action") {
-                sheet.showMenu(palette, WHEEL_DIRECTIONS[slot], BuiltIn.entries.map { SheetItem(it.label) { set(WheelAction.System(it)) } })
+                sheet.showMenu(palette, title, BuiltIn.entries.map {
+                    SheetItem(it.label, glyph = Glyphs.of(it)) { set(WheelAction.System(it)) }
+                })
             },
-            SheetItem("App") { pickApp("App for ${WHEEL_DIRECTIONS[slot].lowercase()}") { set(WheelAction.App(it.key, it.label)) } },
+            SheetItem("App") { pickApp("App for the wheel") { set(WheelAction.App(it.key, it.label)) } },
             SheetItem("App shortcut") {
                 pickApp("Whose shortcut?") { entry ->
                     val shortcuts = app.apps.shortcuts(entry.key)
@@ -1082,7 +1101,16 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                     })
                 }
             },
-            SheetItem("Nothing") { set(WheelAction.Empty) },
+            if (old != null && config.wheel.size > 1) SheetItem("Move clockwise") {
+                edit { it.withSwapped(null, slot, (slot + 1) % it.wheel.size) }
+            } else null,
+            if (old != null && config.wheel.size > 2) SheetItem("Move anticlockwise") {
+                edit { it.withSwapped(null, slot, (slot + it.wheel.size - 1) % it.wheel.size) }
+            } else null,
+            if (old != null && config.wheel.size < WheelAction.MAX) SheetItem("Add another action") { chooseWheelAction(config.wheel.size) } else null,
+            if (old != null) SheetItem("Remove from wheel", destructive = true) {
+                edit { c -> c.copy(wheel = c.wheel.filterIndexed { i, _ -> i != slot }) }
+            } else null,
         ))
     }
 
@@ -1134,16 +1162,33 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         drawer.closeKeyboard()
         sheet.showMenu(palette, set.label, listOfNotNull(
             SheetItem("Apps: ${set.apps.size}") { if (set.apps.isEmpty()) addToSet(id) else editSetApps(id) },
+            if (set.apps.size > 1) SheetItem("Arrange apps") {
+                app.config.current.let { now -> now.set(id)?.let { workspace.arrangeWheel(now, palette, it) } }
+            } else null,
             if (set.key in config.favourites) SheetItem("Remove from Home") { removeFavourite(set.key) }
             else SheetItem("Add to Home") { addFavourite(set.key, set.label) },
             SheetItem("Offer to add an expense after: ${if (set.asksExpense) "On" else "Off"}") {
                 changeSet(id) { it.copy(asksExpense = !it.asksExpense) }
                 editSet(id, extra)
             },
+            SheetItem("Icon: ${SetIcon.of(set.icon)?.label ?: set.icon.ifEmpty { "First letter" }}") { chooseSetIcon(id) },
             SheetItem("Rename") { renameSet(id) },
             extra,
             SheetItem("Delete set", destructive = true) { edit { it.withoutSet(id) } },
         ))
+    }
+
+    private fun chooseSetIcon(id: Int) {
+        val set = app.config.current.set(id) ?: return
+        sheet.showMenu(palette, "Icon for ${set.label}", SetIcon.entries.map { icon ->
+            SheetItem(icon.label, glyph = Glyphs.of(icon)) { changeSet(id) { it.copy(icon = icon.name) } }
+        } + SheetItem("Emoji") {
+            val old = set.icon.takeIf { SetIcon.of(it) == null }.orEmpty()
+            sheet.showInput(palette, "One emoji for ${set.label}", old, save = { text ->
+                val symbol = SetIcon.symbol(text)
+                if (symbol.isNotEmpty()) changeSet(id) { it.copy(icon = symbol) }
+            }, extra = emptyList())
+        } + SheetItem("First letter") { changeSet(id) { it.copy(icon = "") } })
     }
 
     private fun renameSet(id: Int) {
@@ -1159,7 +1204,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             SheetItem("Add apps") { addToSet(id) })
     }
 
-    private fun editSetApp(set: AppSet, key: AppKey) {
+    override fun editSetApp(set: AppSet, key: AppKey) {
         val at = set.apps.indexOf(key)
         fun move(step: Int) = changeSet(set.id) { old ->
             val list = old.apps.toMutableList()
@@ -1255,9 +1300,13 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         Setting.Stepper("Size", "${config.wheelRadiusDp}") { step ->
             edit { it.copy(wheelRadiusDp = (it.wheelRadiusDp + step * 8).coerceIn(GlanceConfig.WHEEL_RADIUS_RANGE)) }
         },
-        *WHEEL_DIRECTIONS.mapIndexed { i, name ->
-            Setting.Choice(name, config.labelOf(config.wheel[i])) { editWheel(i) }
+        *(if (config.wheel.size > 1) arrayOf(Setting.Choice("Arrange", "") {
+            workspace.arrangeWheel(app.config.current, palette, null)
+        }) else emptyArray()),
+        *config.wheel.mapIndexed { i, action ->
+            Setting.Choice(WHEEL_DIRECTIONS[WheelMath.compass(i, config.wheel.size)], config.labelOf(action)) { editWheel(i) }
         }.toTypedArray(),
+        *(if (config.wheel.size < WheelAction.MAX) arrayOf(Setting.Choice("Add action", "") { editWheel(config.wheel.size) }) else emptyArray()),
         Setting.Stepper("Focus minutes", "${config.focusMinutes}") { step ->
             edit { it.copy(focusMinutes = (it.focusMinutes + step * 5).coerceIn(GlanceConfig.FOCUS_RANGE)) }
         },

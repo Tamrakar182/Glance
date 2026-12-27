@@ -12,17 +12,20 @@ Google Calendar, Cashew and Google Keep stay the source of truth; Glance only re
 - An unsent expense survives restarts and is cleared only by the user.
 
 ## Sets of apps
-- Up to 8 named sets of up to 8 apps. Stored once; the wheel, Home and search refer to them. Opening one lists its apps.
+- Up to 8 named sets of up to 8 apps. Stored once; the wheel, Home and search refer to them. Opening one shows its apps as a wheel, with the name of the set in the middle.
 - Search finds a set by name. The app list never shows sets.
-- Uninstalling an app removes it from its sets. Deleting a set removes it from Home and leaves its direction of the wheel empty.
+- Uninstalling an app removes it from its sets. Deleting a set removes it from Home and the wheel.
 - A set can offer an expense: after Glance opens one of its apps, Home asks "Add expense?" for an hour. Tap opens Pocket, with the account chosen if its name appears in the name of the app; hold dismisses. Off by default. Glance cannot see whether anything was paid.
 
 ## Action Wheel
-- Eight directions, each a built-in action, an app, an app shortcut, a set of apps or nothing. An empty one shows a dot once the wheel stays open; tap it to fill it.
-- Nothing in the middle. Settings are found by searching for "settings", under Customize (pinch in), or in any direction the owner gives them.
+- One to eight actions, sharing the circle evenly from the top: a built-in action, an app, an app shortcut or a set of apps. Adding or removing one moves the others. A wheel without actions offers to add one.
+- Apps and app shortcuts show the icon of the app, grey until pointed at. Home and the app list stay text only.
+- Dragging an item onto another swaps the two; nothing else moves. Settings offer the same as Arrange, for the wheel and for each set.
+- A ring marks a set of apps. Inside it is a line icon, an emoji or the first letter, chosen in the menu of the set. BACK leads from a set to the wheel it was opened from.
+- No action in the middle. Settings are found by searching for "settings", under Customize (pinch in), or on the wheel if the owner puts them there.
 
 ## Settings
-- A list of pages. Going back leads to the list, then out.
+- A list of pages. The arrow at the top and BACK lead to the list, then out. Customize closes with a down arrow.
 
 ## Home
 - Clock opens alarms. Date opens the calendar. Up to 10 favourites as plain text.

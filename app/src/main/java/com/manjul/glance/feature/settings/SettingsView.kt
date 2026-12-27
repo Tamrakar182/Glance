@@ -3,6 +3,7 @@ package com.manjul.glance.feature.settings
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.text.TextPaint
 import com.manjul.glance.core.rendering.ScrollSurface
 import com.manjul.glance.core.rendering.Target
@@ -31,7 +32,14 @@ class SettingsView(context: Context, private val type: Type, private val close: 
     private var lineTops = FloatArray(0)
     private var settings: List<Setting> = emptyList()
     private var palette: Palette? = null
-    private var title = "Settings"
+    private var title = ROOT
+    private val arrow = Path()
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private var leave: Target? = null
 
     override val surfaceTitle get() = title
     override val workName get() = "layout.settings"
@@ -61,11 +69,30 @@ class SettingsView(context: Context, private val type: Type, private val close: 
         val tops = ArrayList<Float>()
 
         var y = insets.top + dp(24)
-        val done = Target(0, "Close ${title.lowercase()}", onTap = close)
-        val doneWidth = label.measureText("Done")
+        val glyph = dp(24)
+        arrowPaint.color = palette.primary
+        arrowPaint.strokeWidth = dp(1) * 1.75f
+        arrow.rewind()
+        if (title == CUSTOMIZE) {
+            // The panel goes down, and has no height to spare for a row above its title.
+            val middle = y + titlePaint.lineHeight / 2
+            arrow.moveTo(right - glyph * 0.75f, middle - glyph / 6)
+            arrow.lineTo(right - glyph * 0.375f, middle + glyph / 6)
+            arrow.lineTo(right, middle - glyph / 6)
+            leave = Target(0, "Close customize", onTap = close).place(right - glyph, middle - glyph / 2, right, middle + glyph / 2)
+        } else {
+            y = insets.top + dp(12)
+            val middle = y + dp(24)
+            arrow.moveTo(left + glyph * 0.3f, middle - glyph * 0.3f)
+            arrow.lineTo(left, middle)
+            arrow.lineTo(left + glyph * 0.3f, middle + glyph * 0.3f)
+            arrow.moveTo(left, middle)
+            arrow.lineTo(left + glyph * 0.85f, middle)
+            leave = Target(0, if (title == ROOT) "Close settings" else "Back", onTap = close)
+                .place(left, middle - glyph / 2, left + glyph, middle + glyph / 2)
+            y += dp(60)
+        }
         texts += Text(title, left, y - titlePaint.ascent(), titlePaint, null)
-        texts += Text("Done", right - doneWidth, y - titlePaint.ascent(), label, done)
-        done.place(right - doneWidth, y, right, y + titlePaint.lineHeight)
         y += titlePaint.lineHeight + dp(8)
 
         val row = maxOf(label.lineHeight + dp(24), dp(56))
@@ -142,6 +169,8 @@ class SettingsView(context: Context, private val type: Type, private val close: 
         for (i in lineTops.indices) {
             canvas.drawRect(insets.left + dp(28), lineTops[i], width - insets.right - dp(28), lineTops[i] + dp(1), line)
         }
+        arrowPaint.alpha = if (leave != null && leave === pressed) 120 else 255
+        canvas.drawPath(arrow, arrowPaint)
         for (i in texts.indices) {
             val text = texts[i]
             if (text.baseline + text.paint.descent() < top || text.baseline + text.paint.ascent() > bottom) continue
@@ -153,6 +182,7 @@ class SettingsView(context: Context, private val type: Type, private val close: 
     }
 
     companion object {
+        const val ROOT = "Settings"
         const val CUSTOMIZE = "Customize"
     }
 }

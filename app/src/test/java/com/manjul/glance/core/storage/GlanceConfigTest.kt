@@ -4,6 +4,7 @@ import com.manjul.glance.feature.actionwheel.WheelAction
 import com.manjul.glance.feature.dashboard.Section
 import com.manjul.glance.feature.pocket.Preset
 import com.manjul.glance.feature.sets.AppSet
+import com.manjul.glance.feature.sets.SetIcon
 import com.manjul.glance.integration.launcher.AppKey
 import com.manjul.glance.integration.weather.City
 import org.junit.Assert.assertEquals
@@ -15,7 +16,7 @@ class GlanceConfigTest {
 
     @Test fun roundTrips() {
         val config = GlanceConfig(
-            favourites = listOf(key, AppSet(2, "").key), sets = listOf(AppSet(2, "Pay | \"q\"", listOf(key), true), AppSet(5, "Rides")),
+            favourites = listOf(key, AppSet(2, "").key), sets = listOf(AppSet(2, "Pay | \"q\"", listOf(key), true, "CARD"), AppSet(5, "Rides", icon = "👨‍👩‍👧")),
             aliases = mapOf(key to "Näme \"q\""),
             theme = ThemeMode.LIGHT, accent = 0xFF112233.toInt(), systemFont = true, homeAlign = Align.RIGHT,
             drawerAlign = Align.CENTER, homeTextSp = 40, homeWeight = 300, homeSpacingDp = 20,
@@ -43,8 +44,26 @@ class GlanceConfigTest {
         )
         val left = used.withoutSet(1)
         assertEquals(listOf(key, AppSet(2, "").key), left.favourites)
-        assertEquals(WheelAction.Empty, left.wheel[0])
-        assertEquals("Rides", left.labelOf(left.wheel[1]))
+        assertEquals(7, left.wheel.size)
+        assertEquals("Rides", left.labelOf(left.wheel[0]))
+    }
+
+    @Test fun theWheelHoldsAnyNumberUpToEight() {
+        val note = WheelAction.DEFAULTS[0]
+        fun wheel(list: String) = GlanceConfig.fromJson("""{"version":1,"wheel":$list}""")!!.wheel
+        assertEquals(listOf(note), wheel("""["empty:","${note.encode()}","empty:"]"""))
+        assertEquals(emptyList<WheelAction>(), wheel("[]"))
+        assertEquals(8, wheel(List(12) { "\"${note.encode()}\"" }.toString()).size)
+        assertEquals(WheelAction.DEFAULTS, GlanceConfig.fromJson("""{"version":1}""")!!.wheel)
+    }
+
+    @Test fun choosingAnActionReplacesOrAdds() {
+        val (note, event) = WheelAction.DEFAULTS
+        val one = GlanceConfig(wheel = emptyList()).withWheelAction(0, note)
+        assertEquals(listOf(note), one.wheel)
+        assertEquals(listOf(note, event), one.withWheelAction(1, event).wheel)
+        assertEquals(listOf(event), one.withWheelAction(0, event).wheel)
+        assertEquals(WheelAction.DEFAULTS, GlanceConfig().withWheelAction(8, note).wheel)
     }
 
     @Test fun referencesToUnknownSetsAreDropped() {
@@ -52,8 +71,27 @@ class GlanceConfigTest {
             """{"version":1,"favourites":["set/9#0"],"wheel":["set:9"],"sets":[{"id":0,"name":"x"},{"id":1,"name":"A","apps":["set/1#0","bad"]}]}""",
         )!!
         assertEquals(emptyList<AppKey>(), config.favourites)
-        assertEquals(listOf(WheelAction.Empty) + WheelAction.DEFAULTS.drop(1), config.wheel)
+        assertEquals(emptyList<WheelAction>(), config.wheel)
         assertEquals(listOf(AppSet(1, "A")), config.sets)
+    }
+
+    @Test fun swappingMovesOnlyTheTwo() {
+        val other = AppKey("com.b", "M", 0)
+        val config = GlanceConfig(sets = listOf(AppSet(1, "A", listOf(key, other)), AppSet(2, "B", listOf(key, other))))
+        val wheel = config.withSwapped(null, 0, 7)
+        assertEquals(listOf(7, 1, 2, 3, 4, 5, 6, 0).map(WheelAction.DEFAULTS::get), wheel.wheel)
+        assertEquals(config.sets, wheel.sets)
+        val sets = config.withSwapped(2, 0, 1)
+        assertEquals(listOf(listOf(key, other), listOf(other, key)), sets.sets.map { it.apps })
+        for ((a, b) in listOf(0 to 8, -1 to 0)) assertEquals(config, config.withSwapped(null, a, b))
+        assertEquals(config, config.withSwapped(9, 0, 1))
+    }
+
+    @Test fun aSetIconIsALineIconOrOneSymbol() {
+        assertEquals("🚕", SetIcon.symbol(" 🚕 taxi"))
+        assertEquals("", SetIcon.symbol("  "))
+        // Typing the name of a line icon must not select it.
+        for (icon in SetIcon.entries) assertNull(SetIcon.of(SetIcon.symbol(icon.name)))
     }
 
     @Test fun rejectsGarbageMissingAndNewerVersions() {

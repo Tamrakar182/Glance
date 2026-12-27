@@ -13,6 +13,10 @@
 - **Wallpaper on by default.** Recents and system animations always show it, so a solid Home looked like a black card in front of it. Solid is one tap away in Settings.
 - **Sets of apps instead of folders.** Asked for by the owner after days of use: apps are needed by situation, like paying or getting a ride. The drawer's list still has no folders.
 - **A set has an `AppKey`.** Its package is `set`, which no real app can have, so favourites and search needed no second kind of item.
+- **The wheel has no gaps.** Asked for by the owner. Fewer actions get wider directions, at the cost of the others moving when one is added or removed.
+- **App icons only on the wheel, and grey.** Asked for by the owner: letters were hard to tell apart. Grey keeps them quiet beside the line drawings; colour marks the one pointed at.
+- **Dragging on the wheel swaps, it does not insert.** Inserting would move every item in between, and the wheel is used by muscle memory.
+- **A set opens on a rest, not at a distance.** Direction alone chooses on the wheel, however far the finger goes; opening past some distance would break that.
 - **Favourites start empty.** Glance does not guess which apps matter.
 - **Bundled typeface by default.** The question was left open in the plan; the system font is one tap away.
 - **MIT for the code.** Chosen by the owner. The typeface keeps its own licence, and no GPL code may be copied in.

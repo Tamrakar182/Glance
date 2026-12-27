@@ -34,6 +34,7 @@ class AppRepository(private val context: Context, private val config: ConfigStor
     private val main = Handler(Looper.getMainLooper())
     private val cache by lazy { context.getSharedPreferences("cache", Context.MODE_PRIVATE) }
     private val listeners = ArrayList<() -> Unit>()
+    val icons = AppIcons(context, io)
     private var labels: Map<AppKey, String> = emptyMap()
     private var aliases: Map<AppKey, String> = emptyMap()
     private var sets: List<AppSet> = emptyList()
@@ -87,6 +88,7 @@ class AppRepository(private val context: Context, private val config: ConfigStor
 
     /** Several changes often come at once, so they are read together. */
     private fun reload(packageName: String, user: UserHandle) {
+        icons.forget(packageName)
         changed += packageName to user
         main.removeCallbacks(readChanged)
         main.postDelayed(readChanged, RELOAD_DELAY_MS)

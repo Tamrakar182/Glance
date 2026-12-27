@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-DFFF00)](LICENSE)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-lightgrey)
 
-A typography-first Android launcher, written in Kotlin and drawn entirely on Canvas. No icons, no ads, no tracking, and no runtime dependencies beyond the Kotlin standard library. The APK is about 500 KB.
+A typography-first Android launcher, written in Kotlin and drawn entirely on Canvas. No icons on Home or in the app list, no ads, no tracking, and no runtime dependencies beyond the Kotlin standard library. The APK is about 500 KB.
 
 | Home | Dashboard | App drawer |
 | :---: | :---: | :---: |
@@ -31,7 +31,7 @@ Then tap **Set as default launcher** on Home. To go back, choose another home ap
 - **Dashboard:** today's and tomorrow's events, pinned notes, screen time and battery. Weather and GitHub are optional.
 - **Pocket:** enter an expense and hand it to [Cashew](https://cashewapp.web.app).
 - **Sets of apps:** name a group such as Payments, then open it from the wheel, Home or search. A set can offer to add an expense afterwards.
-- **Action Wheel:** hold, drag and release to reach actions, apps, shortcuts and sets of apps. To change a direction, let go without dragging, then hold it.
+- **Action Wheel:** hold, drag and release to reach actions, apps, shortcuts and sets of apps. It fits itself to one to eight actions, and a set opens as a wheel of its own. To change an action, let go without dragging, then hold it; drag it onto another to swap them.
 
 Glance doesn't replace your calendar, expense tracker or notes app. It reads from them or hands off to them.
 

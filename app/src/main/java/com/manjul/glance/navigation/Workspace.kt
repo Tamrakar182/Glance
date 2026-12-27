@@ -20,6 +20,7 @@ import com.manjul.glance.feature.dashboard.DashboardView
 import com.manjul.glance.feature.drawer.DrawerView
 import com.manjul.glance.feature.home.HomeView
 import com.manjul.glance.feature.pocket.PocketView
+import com.manjul.glance.feature.sets.AppSet
 import com.manjul.glance.feature.settings.SettingsView
 import kotlin.math.hypot
 
@@ -236,7 +237,7 @@ class Workspace(
     fun goBack(): Boolean {
         when {
             sheet.isOpen -> sheet.close(animate = true)
-            wheel.visibility == VISIBLE -> wheel.close()
+            wheel.visibility == VISIBLE -> wheel.back()
             isSettingsOpen -> if (!onSettingsBack()) closeSettings()
             isDrawerOpen -> if (!drawer.clearQuery()) closeDrawer(animate = true)
             page != homePage -> showPage(homePage, animate = true)
@@ -259,6 +260,18 @@ class Workspace(
     fun openWheel(config: GlanceConfig, palette: Palette, x: Float, y: Float, held: Boolean) {
         wheel.open(config, palette, x, y, tap = !held)
         if (held) drag = Drag.WHEEL
+        updateAccessibility()
+    }
+
+    /** Shows the apps of one set around the middle of the screen, over whatever is there. */
+    fun openSet(config: GlanceConfig, palette: Palette, set: AppSet) {
+        wheel.openSet(config, palette, set, width / 2f, height / 2f)
+        updateAccessibility()
+    }
+
+    /** The wheel, or one [set], with items that can be dragged to other places. */
+    fun arrangeWheel(config: GlanceConfig, palette: Palette, set: AppSet?) {
+        wheel.arrange(config, palette, set, width / 2f, height / 2f)
         updateAccessibility()
     }
 
@@ -316,8 +329,11 @@ class Workspace(
         for (i in pages.indices) pages[i].importantForAccessibility =
             if (covered || i != page) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        settings.importantForAccessibility =
+            if (wheel.visibility == VISIBLE) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else View.IMPORTANT_FOR_ACCESSIBILITY_YES
         drawer.importantForAccessibility =
-            if (isSettingsOpen) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            if (isSettingsOpen || wheel.visibility == VISIBLE) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 

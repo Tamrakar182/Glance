@@ -13,6 +13,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.manjul.glance.core.storage.GlanceConfig
+import com.manjul.glance.core.theme.Palette
+import com.manjul.glance.feature.actionwheel.BuiltIn
+import com.manjul.glance.feature.actionwheel.WheelAction
+import com.manjul.glance.feature.sets.AppSet
+import com.manjul.glance.integration.launcher.AppKey
 import com.manjul.glance.navigation.Workspace
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -125,11 +131,103 @@ class LauncherTest {
         onMain { assertFalse("the tap ran an action", workspace.goBack()) }
     }
 
+    @Test fun aSetOpensAsAWheelAndBackLeadsToTheFirstOne() {
+        openTestWheel()
+        dragFromTheMiddle(up = true, restMs = 0)
+        waitUntil("the set") { isShowing("com.example.one") }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitUntil("the wheel again") { isShowing("Test set, set of apps") }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitUntil("the wheel to close") { !workspace.isWheelOpen }
+    }
+
+    /** The finger is far from the middle when the set opens under it, so lifting there must not choose anything. */
+    @Test fun restingOnASetOpensItUnderTheFinger() {
+        openTestWheel()
+        dragFromTheMiddle(up = true, restMs = 1200)
+        waitUntil("the set") { isShowing("com.example.one") }
+        assertTrue("lifting chose something", workspace.isWheelOpen)
+    }
+
+    @Test fun twoActionsShareTheWholeCircle() {
+        openTestWheel()
+        // Well off to the side, which with eight directions would be another one.
+        dragFromTheMiddle(up = false, restMs = 0, sideways = 0.8f)
+        waitUntil("the dashboard") { !workspace.isWheelOpen && workspace.showing == "dashboard" }
+    }
+
+    @Test fun holdingAndDraggingSwapsTwoApps() = swapsTwoApps(holdMs = 900) { config ->
+        workspace.openSet(config, Palette.of(config), config.sets[0])
+    }
+
+    @Test fun arrangingSwapsWithoutHolding() = swapsTwoApps(holdMs = 0) { config ->
+        workspace.arrangeWheel(config, Palette.of(config), config.sets[0])
+    }
+
+    /** The set exists only here, so saving the swap changes nothing on this phone. */
+    private fun swapsTwoApps(holdMs: Long, open: (GlanceConfig) -> Unit) {
+        val apps = listOf("one", "two", "three", "four").map { AppKey("com.example.$it", "a", 0) }
+        val config = GlanceConfig(sets = listOf(AppSet(987_654, "Test set", apps)))
+        onMain { open(config) }
+        waitUntil("the set") { isShowing("com.example.one") }
+        val before = apps.map { boundsOf(it.packageName) }
+        val place = IntArray(2).also { workspace.getLocationOnScreen(it) }
+        fun x(i: Int) = before[i].exactCenterX() - place[0]
+        fun y(i: Int) = before[i].exactCenterY() - place[1]
+        val start = SystemClock.uptimeMillis()
+        send(start, MotionEvent.ACTION_DOWN, 1, x(0), y(0), 0f)
+        SystemClock.sleep(holdMs)
+        for (step in 1..10) {
+            SystemClock.sleep(12)
+            send(start, MotionEvent.ACTION_MOVE, 1, x(0) + (x(2) - x(0)) * step / 10, y(0) + (y(2) - y(0)) * step / 10, 0f)
+        }
+        send(start, MotionEvent.ACTION_UP, 1, x(2), y(2), 0f)
+        waitUntil("the swap") { isShowing("com.example.one") && boundsOf("com.example.one") == before[2] }
+        assertEquals(listOf(before[2], before[1], before[0], before[3]), apps.map { boundsOf(it.packageName) })
+        assertTrue(workspace.isWheelOpen)
+    }
+
+    private fun boundsOf(label: String): Rect {
+        val controls = ArrayList<AccessibilityNodeInfo>()
+        collect(instrumentation.uiAutomation.rootInActiveWindow, controls)
+        return Rect().also { bounds -> controls.first { it.contentDescription == label }.getBoundsInScreen(bounds) }
+    }
+
     @Test fun homeClosesEverything() {
         onMain { workspace.openDrawer(search = false) }
         onMain { workspace.goHome(animate = true) }
         waitUntil("drawer closed") { !workspace.isDrawerOpen }
         assertEquals(false, workspace.isSettingsOpen)
+    }
+
+    /** A set above and the dashboard below. The configuration is only shown, never saved. */
+    private fun openTestWheel() {
+        val config = GlanceConfig(
+            sets = listOf(AppSet(1, "Test set", listOf(AppKey("com.example.one", "a", 0), AppKey("com.example.two", "a", 0)))),
+            wheel = listOf(WheelAction.OpenSet(1), WheelAction.System(BuiltIn.DASHBOARD)),
+        )
+        onMain { workspace.openWheel(config, Palette.of(config), workspace.width / 2f, workspace.height / 2f, held = false) }
+        waitUntil("the wheel") { isShowing("Test set, set of apps") }
+    }
+
+    private fun dragFromTheMiddle(up: Boolean, restMs: Long, sideways: Float = 0f) {
+        val x = workspace.width / 2f
+        val y = workspace.height / 2f
+        val reach = 80 * workspace.resources.displayMetrics.density
+        val start = SystemClock.uptimeMillis()
+        send(start, MotionEvent.ACTION_DOWN, 1, x, y, 0f)
+        for (step in 1..8) {
+            SystemClock.sleep(12)
+            send(start, MotionEvent.ACTION_MOVE, 1, x + sideways * reach * step / 8, y + (if (up) -reach else reach) * step / 8, 0f)
+        }
+        SystemClock.sleep(restMs)
+        send(start, MotionEvent.ACTION_UP, 1, x + sideways * reach, y + if (up) -reach else reach, 0f)
+    }
+
+    private fun isShowing(label: String): Boolean {
+        val controls = ArrayList<AccessibilityNodeInfo>()
+        collect(instrumentation.uiAutomation.rootInActiveWindow, controls)
+        return controls.any { it.contentDescription == label }
     }
 
     private fun collect(node: AccessibilityNodeInfo?, into: MutableList<AccessibilityNodeInfo>) {

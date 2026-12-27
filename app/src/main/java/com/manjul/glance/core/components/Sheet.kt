@@ -3,7 +3,9 @@ package com.manjul.glance.core.components
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.text.TextPaint
 import android.view.ViewGroup
@@ -17,12 +19,13 @@ import com.manjul.glance.core.typography.Type
 import com.manjul.glance.core.typography.fit
 import com.manjul.glance.core.typography.lineHeight
 
-class SheetItem(val label: String, val destructive: Boolean = false, val action: () -> Unit)
+/** The optional [glyph] is a line drawing on a 24 by 24 grid. */
+class SheetItem(val label: String, val destructive: Boolean = false, val glyph: Path? = null, val action: () -> Unit)
 
 /** A titled list of actions rising from the bottom edge, optionally with one text field above them. */
 @SuppressLint("ViewConstructor")
 class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
-    private class Row(val text: String, val baseline: Float, val paint: TextPaint, val target: Target)
+    private class Row(val text: String, val baseline: Float, val paint: TextPaint, val target: Target, val glyph: Path?)
 
     private val panel = Panel(context)
     private var field: TextInput? = null
@@ -139,6 +142,12 @@ class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
     private inner class Panel(context: Context) : CanvasSurface(context) {
         private val rows = ArrayList<Row>()
         private val fill = Paint()
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private var indent = 0f
         private var titleText = ""
         private var titlePaint = TextPaint()
         private var titleBaseline = 0f
@@ -158,6 +167,9 @@ class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
             val contentWidth = width - left - insets.right - dp(28)
             titlePaint = type.paint(15f, 500, palette.secondary)
             titleText = titlePaint.fit(title, contentWidth)
+            indent = if (items.any { it.glyph != null }) dp(40) else 0f
+            stroke.color = palette.primary
+            stroke.strokeWidth = dp(1) * 1.5f
             val normal = type.paint(22f, 500, palette.primary)
             val danger = type.paint(22f, 500, palette.error)
             val natural = maxOf(normal.lineHeight + dp(18), dp(48))
@@ -183,7 +195,13 @@ class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
                 target.bounds.set(0, y.toInt(), width, (y + row).toInt())
                 targets += target
                 rows += Row(
-                    paint.fit(item.label, contentWidth), y + (row - paint.lineHeight) / 2 - paint.ascent(), paint, target,
+                    paint.fit(item.label, contentWidth - indent), y + (row - paint.lineHeight) / 2 - paint.ascent(), paint, target,
+                    item.glyph?.let { glyph ->
+                        val matrix = Matrix()
+                        matrix.setScale(density, density)
+                        matrix.postTranslate(left, y + row / 2 - dp(12))
+                        Path().also { glyph.transform(matrix, it) }
+                    },
                 )
                 y += row
             }
@@ -206,7 +224,8 @@ class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
                     fill.color = palette.elevated
                     canvas.drawRect(row.target.bounds, fill)
                 }
-                canvas.drawText(row.text, left, row.baseline, row.paint)
+                row.glyph?.let { canvas.drawPath(it, stroke) }
+                canvas.drawText(row.text, left + indent, row.baseline, row.paint)
             }
             canvas.restore()
         }

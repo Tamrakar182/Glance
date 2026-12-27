@@ -20,6 +20,8 @@ enum class BuiltIn(val label: String) {
 /** What one direction of the wheel does. Encoded as text so it can be stored and exported. */
 sealed interface WheelAction {
     val label: String
+    /** The app whose icon stands for this, if any. */
+    val appKey: AppKey? get() = null
     fun encode(): String
 
     data class System(val action: BuiltIn) : WheelAction {
@@ -28,10 +30,12 @@ sealed interface WheelAction {
     }
 
     data class App(val key: AppKey, override val label: String) : WheelAction {
+        override val appKey get() = key
         override fun encode() = "app:${key.encode()}|$label"
     }
 
     data class Shortcut(val key: AppKey, val id: String, override val label: String) : WheelAction {
+        override val appKey get() = key
         override fun encode() = "shortcut:${key.encode()}|${id.length}|$id$label"
     }
 
@@ -41,12 +45,10 @@ sealed interface WheelAction {
         override fun encode() = "set:$id"
     }
 
-    data object Empty : WheelAction {
-        override val label get() = "Empty"
-        override fun encode() = "empty:"
-    }
-
     companion object {
+        /** More than this and directions get too narrow to hit without looking. */
+        const val MAX = 8
+
         val DEFAULTS: List<WheelAction> = listOf(
             BuiltIn.QUICK_NOTE, BuiltIn.CREATE_EVENT, BuiltIn.ADD_EXPENSE, BuiltIn.CALCULATOR,
             BuiltIn.FLASHLIGHT, BuiltIn.FOCUS_TIMER, BuiltIn.NOTES_APP, BuiltIn.CAMERA,
@@ -65,7 +67,6 @@ sealed interface WheelAction {
                     val tail = rest.substringAfter('|', "")
                     if (length !in 1..tail.length) null else Shortcut(key, tail.substring(0, length), tail.substring(length))
                 }
-                "empty" -> Empty
                 "set" -> body.toIntOrNull()?.let(::OpenSet)
                 else -> null
             }

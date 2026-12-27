@@ -5,6 +5,7 @@ import com.manjul.glance.feature.dashboard.Section
 import com.manjul.glance.feature.pocket.Amount
 import com.manjul.glance.feature.pocket.Preset
 import com.manjul.glance.feature.sets.AppSet
+import com.manjul.glance.feature.sets.SetIcon
 import com.manjul.glance.integration.github.GitHub
 import com.manjul.glance.integration.launcher.AppKey
 import com.manjul.glance.integration.weather.City
@@ -54,7 +55,7 @@ data class GlanceConfig(
     val presets: List<Preset> = DEFAULT_PRESETS,
     val cashewInstant: Boolean = false,
     val trustedCashewSigner: String? = null,
-    /** Always eight, clockwise from the top. */
+    /** Up to [WheelAction.MAX], clockwise from the top. The wheel shares its circle between however many there are. */
     val wheel: List<WheelAction> = WheelAction.DEFAULTS,
     val wheelRadiusDp: Int = 120,
     val focusMinutes: Int = 25,
@@ -87,16 +88,27 @@ data class GlanceConfig(
 
     fun changeSet(id: Int, change: (AppSet) -> AppSet): GlanceConfig = copy(sets = sets.map { if (it.id == id) change(it) else it })
 
-    /** Also clears every place that referred to it. A direction of the wheel becomes empty. */
+    /** Replaces the action at [slot], or adds one when there is none there yet. */
+    fun withWheelAction(slot: Int, action: WheelAction): GlanceConfig = copy(
+        wheel = if (slot in wheel.indices) wheel.mapIndexed { i, old -> if (i == slot) action else old }
+        else (wheel + action).take(WheelAction.MAX),
+    )
+
+    /** Two actions of the wheel trade places, or two apps of the set [setId]. All the others stay where they are. */
+    fun withSwapped(setId: Int?, a: Int, b: Int): GlanceConfig =
+        if (setId == null) copy(wheel = wheel.swapped(a, b)) else changeSet(setId) { it.copy(apps = it.apps.swapped(a, b)) }
+
+    private fun <T> List<T>.swapped(a: Int, b: Int): List<T> =
+        if (a !in indices || b !in indices) this else toMutableList().also { it[a] = this[b]; it[b] = this[a] }
+
+    /** Also clears every place that referred to it. The wheel closes the gap. */
     fun withoutSet(id: Int): GlanceConfig = copy(sets = sets.filter { it.id != id }).withoutBrokenSets()
 
     private fun withoutBrokenSets(): GlanceConfig {
         val known = sets.mapTo(HashSet()) { it.id }
         return copy(
             favourites = favourites.filter { key -> AppSet.idOf(key).let { it == null || it in known } },
-            wheel = wheel.map { action ->
-                if (action is WheelAction.OpenSet && action.id !in known) WheelAction.Empty else action
-            },
+            wheel = wheel.filter { it !is WheelAction.OpenSet || it.id in known },
         )
     }
 
@@ -104,7 +116,7 @@ data class GlanceConfig(
         put("version", VERSION)
         put("favourites", JSONArray(favourites.map { it.encode() }))
         put("sets", JSONArray(sets.map { set ->
-            JSONObject().put("id", set.id).put("name", set.label).put("asksExpense", set.asksExpense)
+            JSONObject().put("id", set.id).put("name", set.label).put("asksExpense", set.asksExpense).put("icon", set.icon)
                 .put("apps", JSONArray(set.apps.map { it.encode() }))
         }))
         put("aliases", JSONObject().also { for ((key, name) in aliases) it.put(key.encode(), name) })
@@ -232,9 +244,8 @@ data class GlanceConfig(
                 presets = json.optJSONArray("presets")?.let(::presets) ?: base.presets,
                 cashewInstant = json.optBoolean("cashewInstant", base.cashewInstant),
                 trustedCashewSigner = json.optString("trustedCashewSigner").ifEmpty { null },
-                wheel = json.optJSONArray("wheel").strings().let { stored ->
-                    WheelAction.DEFAULTS.mapIndexed { i, default -> stored.getOrNull(i)?.let(WheelAction::parse) ?: default }
-                },
+                // Up to 0.4.0 this was always eight long, with "empty:" for the gaps. Those are dropped here.
+                wheel = json.optJSONArray("wheel")?.strings()?.mapNotNull(WheelAction::parse)?.take(WheelAction.MAX) ?: base.wheel,
                 wheelRadiusDp = json.optInt("wheelRadiusDp", base.wheelRadiusDp).coerceIn(WHEEL_RADIUS_RANGE),
                 focusMinutes = json.optInt("focusMinutes", base.focusMinutes).coerceIn(FOCUS_RANGE),
                 notesApp = AppKey.parse(json.optString("notesApp")),
@@ -271,7 +282,8 @@ data class GlanceConfig(
             val name = item.optString("name").trim().take(AppSet.MAX_NAME).ifEmpty { return@mapNotNull null }
             val apps = item.optJSONArray("apps").strings().mapNotNull(AppKey::parse)
                 .filter { AppSet.idOf(it) == null }.distinct().take(AppSet.MAX_APPS)
-            AppSet(id, name, apps, item.optBoolean("asksExpense"))
+            val icon = item.optString("icon").let { SetIcon.of(it)?.name ?: SetIcon.symbol(it) }
+            AppSet(id, name, apps, item.optBoolean("asksExpense"), icon)
         }.distinctBy { it.id }.take(AppSet.MAX_SETS)
 
         private fun city(json: JSONObject): City? {

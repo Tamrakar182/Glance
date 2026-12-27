@@ -2,6 +2,16 @@
 
 The release workflow uses the section named after the version as the release notes.
 
+## Unreleased
+
+- The Action Wheel shares its circle between the actions you have, from one to eight. Empty directions are gone; existing ones are removed and the rest close the gap.
+- A set of apps opens as a wheel of its own. Let go on it and choose, or pause on it and keep dragging. From Home and search it opens the same way.
+- Apps on the wheel show their icon, in grey until pointed at.
+- A set of apps can have a line icon or an emoji.
+- Drag to arrange: hold an item on the open wheel, or use Arrange in Settings, for the wheel and for each set. Dropping one item on another swaps the two.
+- While the wheel stays open, it can be dragged as well as tapped.
+- Settings: an arrow at the top goes back, in place of "Done".
+
 ## 0.4.0
 
 - Sets of apps, such as Payments: open them from the Action Wheel, Home or search.

@@ -9,12 +9,14 @@ data class AppSet(
     val apps: List<AppKey> = emptyList(),
     /** Home offers to add an expense after one of these apps was opened. */
     val asksExpense: Boolean = false,
+    /** The name of a [SetIcon], an emoji, or empty for the first letter of the name. */
+    val icon: String = "",
 ) {
     /** Lets a set stand wherever an app can, such as among the favourites. */
     val key: AppKey get() = AppKey(PACKAGE, "$id", 0)
 
     companion object {
-        /** As many rows as a sheet shows comfortably. */
+        /** As many as the wheel has directions. */
         const val MAX_APPS = 8
         const val MAX_SETS = 8
         const val MAX_NAME = 24
