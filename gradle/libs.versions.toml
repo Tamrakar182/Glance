@@ -1,4 +1,8 @@
 [versions]
+compileSdk = "37"
+minSdk = "29"
+targetSdk = "37"
+java = "17"
 agp = "9.5.3"
 kotlin = "2.5.0"
 junit = "4.13.2"

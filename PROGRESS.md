@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-27. All eight phases are built. 0.5.0 is ready to tag.
+Last updated: 2026-12-27. All eight phases are built. 0.5.0 is out and 0.6.0 is ready to tag.
 
 ## Done
 - **0–1.** Home, favourites, drawer, search, menus, rename, settings, install/remove handling, HOME role.
@@ -22,6 +22,7 @@ Last updated: 2026-12-27. All eight phases are built. 0.5.0 is ready to tag.
 - **0.4.0.** Sets of apps on the wheel, Home and in search, with an optional "Add expense?" afterwards. The offer fills in a matching account. Hold a direction to change it, directions can be empty, Settings gone from the middle but found by search. Settings split into pages. The "random shortcut" bug was a wheel drag that never ended when the finger lifted without moving; `LauncherTest` covers it.
 - **0.4.0, performance.** From the owner's first report: fewer app, calendar and layout passes, and clearer diagnostics. Numbers in `docs/PERFORMANCE.md`. Needs a new report from the phone.
 - **0.5.0.** The wheel fits the number of actions, sets open as a wheel inside it, app icons and set icons replace letters on the wheel, items are arranged by dragging, and settings have a back arrow instead of "Done". Covered by `WheelMathTest`, `GlanceConfigTest` and `LauncherTest`.
+- **0.6.0.** New app ID, `np.com.manjultamrakar.glance`: it installs beside the old app, so settings move by export and import.
 
 Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 
@@ -38,6 +39,6 @@ Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 - Which Cashew version is on the phone, and the exact account and category names in it?
 
 ## Next steps
-1. Tag `v0.5.0` (`docs/RELEASING.md`).
+1. Tag `v0.6.0` (`docs/RELEASING.md`).
 2. Use it on the phone for a few days.
 3. Save the diagnostics report from Settings, System. Compare it with 0.3.0, and use its frame times and cold start to decide whether a baseline profile is worth adding.

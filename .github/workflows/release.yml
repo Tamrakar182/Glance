@@ -24,7 +24,7 @@ jobs:
       - name: Check the version and the notes
         run: |
           version="${TAG#v}"
-          grep -qF "versionName = \"$version\"" app/build.gradle.kts || { echo "::error::$TAG does not match versionName in app/build.gradle.kts"; exit 1; }
+          grep -qxF "versionName=$version" gradle.properties || { echo "::error::$TAG does not match versionName in gradle.properties"; exit 1; }
           awk -v heading="## $version" '$0 == heading { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md has no section named '## $version'"; exit 1; }
 

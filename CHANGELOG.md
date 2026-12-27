@@ -2,7 +2,7 @@
 
 The release workflow uses the section named after the version as the release notes.
 
-## Unreleased
+## 0.6.0
 
 - The app ID is now `np.com.manjultamrakar.glance`, so Android installs it as a new app beside the old one. Export the settings from the old one, import them here, choose Glance as the Home app again and then remove the old one.
 

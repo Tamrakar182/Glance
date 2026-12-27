@@ -36,7 +36,7 @@ APKs up to 0.2.2 were signed with a debug key. A phone that has one must uninsta
 
 ## Every release
 
-1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
+1. Raise `versionCode` and `versionName` in `gradle.properties`.
 2. Add a `## <version>` section to `CHANGELOG.md`. It becomes the release notes.
 3. Commit, wait for CI to pass, and try the build on a phone.
 4. `git tag v<version>`, then `git push origin v<version>`.
