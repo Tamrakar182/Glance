@@ -2,7 +2,7 @@
 
 The release workflow uses the section named after the version as the release notes.
 
-## Unreleased
+## 0.7.0
 
 - Battery can show connected Bluetooth devices, and Macs running the helper in `companion/` with their own Bluetooth accessories. Both are off until turned on under Settings, Dashboard, Battery devices.
 - Customize with preview shows Home again when Settings was opened from search, the app drawer, the dashboard or Pocket.

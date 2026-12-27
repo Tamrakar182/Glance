@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-27. All eight phases are built. 0.5.0 is out and 0.6.0 is ready to tag.
+Last updated: 2026-12-27. All eight phases are built. 0.6.0 is out and 0.7.0 is ready to tag.
 
 ## Done
 - **0–1.** Home, favourites, drawer, search, menus, rename, settings, install/remove handling, HOME role.
@@ -23,13 +23,12 @@ Last updated: 2026-12-27. All eight phases are built. 0.5.0 is out and 0.6.0 is 
 - **0.4.0, performance.** From the owner's first report: fewer app, calendar and layout passes, and clearer diagnostics. Numbers in `docs/PERFORMANCE.md`. Needs a new report from the phone.
 - **0.5.0.** The wheel fits the number of actions, sets open as a wheel inside it, app icons and set icons replace letters on the wheel, items are arranged by dragging, and settings have a back arrow instead of "Done". Covered by `WheelMathTest`, `GlanceConfigTest` and `LauncherTest`.
 - **0.6.0.** New app ID, `np.com.manjultamrakar.glance`: it installs beside the old app, so settings move by export and import.
-- **Unreleased, device batteries.** Battery lists connected Bluetooth devices and Macs running `companion/mac`. Each device is a group with its own accessories under it and a level bar; the Mac helper reports its Bluetooth accessories. Groups checked on API 37, also at 1.5 text size.
-- **Unreleased, settings.** Customize closes whatever covers Home, so the preview is visible; covered by `LauncherTest`. Settings titles use the accent. Pairing, wrong code, an unreachable Mac and removal checked on API 37; pairing by address on API 29. Covered by `BatteryLinkTest` and `BluetoothBatteriesTest`.
+- **0.7.0, device batteries.** Battery lists connected Bluetooth devices and Macs running `companion/mac`. Each device is a group with its own accessories under it and a level bar; the Mac helper reports its Bluetooth accessories. Groups checked on API 37, also at 1.5 text size.
+- **0.7.0, settings.** Customize closes whatever covers Home, so the preview is visible; covered by `LauncherTest`. Settings titles use the accent. Pairing, wrong code, an unreachable Mac and removal checked on API 37; pairing by address on API 29. Covered by `BatteryLinkTest` and `BluetoothBatteriesTest`.
 
 Tested on emulators at API 37 (gestures) and API 29 (three buttons).
 
 ## Not tested
-- Bluetooth battery levels on a phone: the owner's phone lists the devices, their readings are not confirmed yet.
 - The Mac helper after a new login. Installed with `install.sh`, it runs and the owner's phone paired with it.
 - 0.5.0 on a real phone. Near a screen edge, a set opened by resting leaves little room to drag that way; letting go and tapping works. The owner has used 0.3.0 on a Phone (2a); its report is summed up in `docs/PERFORMANCE.md`.
 - Pocket's instant add, and a Cashew signed by someone else.
