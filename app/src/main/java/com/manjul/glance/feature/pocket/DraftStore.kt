@@ -7,7 +7,6 @@ import android.os.Looper
 import com.manjul.glance.integration.launcher.AppKey
 import java.util.concurrent.Executor
 
-/** The one unsettled expense. Every change is saved, so process death never loses what was typed. */
 @SuppressLint("ApplySharedPref")
 class DraftStore(context: Context, private val io: Executor) {
     private val prefs by lazy { context.getSharedPreferences("pocket", Context.MODE_PRIVATE) }
@@ -17,7 +16,6 @@ class DraftStore(context: Context, private val io: Executor) {
     var draft = Draft()
         private set
 
-    /** When an app that may lead to an expense was last opened, or 0. Stored, as Glance may be closed meanwhile. */
     private var offeredAt = 0L
     var offeredApp: AppKey? = null
         private set
@@ -40,7 +38,6 @@ class DraftStore(context: Context, private val io: Executor) {
         }
     }
 
-    /** Ignored until the stored draft has arrived, so it can never be overwritten unseen. */
     fun update(change: (Draft) -> Draft) {
         if (!isLoaded) return
         val next = change(draft)
@@ -50,7 +47,6 @@ class DraftStore(context: Context, private val io: Executor) {
         onChange()
     }
 
-    /** Says nothing to [onChange]: Home must not change while the app is still opening. */
     fun offer(now: Long, app: AppKey) = saveOffer(now, app)
 
     fun dropOffer() {

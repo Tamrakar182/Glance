@@ -16,7 +16,6 @@ import com.manjul.glance.core.typography.Type
 import com.manjul.glance.core.typography.fit
 import com.manjul.glance.core.typography.lineHeight
 
-/** The drawer's list. Rows have one fixed height, so finding the visible ones is arithmetic. */
 class AppListView(
     context: Context,
     private val type: Type,
@@ -107,14 +106,13 @@ class AppListView(
             letterStep = minOf(dp(24), available / letters.size)
             letterTop = (available - letterStep * letters.size) / 2
         }
-        // Without this, Android's Back gesture would take touches meant for the strip.
         val strip = exclusion[0]
         if (letters.isEmpty()) strip.setEmpty()
         else strip.set((width - dp(STRIP_DP)).toInt(), letterTop.toInt(), width, (letterTop + letterStep * letters.size).toInt())
         systemGestureExclusionRects = if (letters.isEmpty()) emptyList() else exclusion
     }
 
-    @SuppressLint("ClickableViewAccessibility") // The strip only speeds up scrolling, which TalkBack does its own way.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && exclusion[0].contains(event.x.toInt(), event.y.toInt())) {
             parent.requestDisallowInterceptTouchEvent(true)
@@ -163,7 +161,6 @@ class AppListView(
         val last = ((bottom - firstRow) / rowHeight).toInt().coerceAtMost(entries.size - 1)
         for (i in first..last) {
             val paint = if (searching && i == 0) bestPaint else namePaint
-            // Fitted when a row is first seen, then reused for as long as this list is shown.
             val name = names[i] ?: fitRow(i, paint)
             val baseline = firstRow + rowHeight * i + (rowHeight - paint.lineHeight) / 2 - paint.ascent()
             val down = targets[i] === pressed
@@ -179,7 +176,6 @@ class AppListView(
     }
 
     private fun fitRow(i: Int, paint: TextPaint): String {
-        // Section letters live in a gutter; search results have none, so they line up with the search field.
         val gutter = if (searching) 0f else dp(GUTTER_DP)
         val left = insets.left + dp(MARGIN_DP) + if (config.drawerAlign == Align.RIGHT) 0f else gutter
         val right = width - insets.right - dp(MARGIN_DP) - if (config.drawerAlign == Align.LEFT) 0f else gutter

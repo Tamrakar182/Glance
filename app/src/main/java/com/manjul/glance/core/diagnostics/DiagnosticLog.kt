@@ -5,7 +5,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.time.LocalDate
 
-/** How long something took, as a histogram, so months of use stay a few numbers. */
 class Timing(private val buckets: IntArray = IntArray(LIMITS.size + 1)) {
     val count: Int get() = buckets.sum()
     var worst = 0f
@@ -23,7 +22,6 @@ class Timing(private val buckets: IntArray = IntArray(LIMITS.size + 1)) {
         worst = maxOf(worst, other.worst)
     }
 
-    /** The upper edge of the bucket holding that share of the samples, never above the worst one seen. */
     fun percentile(percent: Int): Float {
         val wanted = (count * percent + 99) / 100
         var seen = 0
@@ -46,7 +44,6 @@ class Timing(private val buckets: IntArray = IntArray(LIMITS.size + 1)) {
     }
 }
 
-/** The part of a frame that took longest, which is where to look first. */
 enum class FramePart(val label: String) {
     WAITING("main thread busy"), INPUT("input"), ANIMATION("animation"), LAYOUT("layout"), DRAW("drawing"),
     SYNC("upload"), RENDER("render thread and GPU"),
@@ -58,7 +55,6 @@ class Frames {
         private set
     val causes = IntArray(FramePart.entries.size)
 
-    /** What kept the main thread busy before slow frames, as far as it was measured. */
     val busyWith = sortedMapOf<String, Int>()
 
     fun add(ms: Float, isSlow: Boolean, longest: FramePart, busy: String? = null) {
@@ -91,7 +87,6 @@ class Frames {
     }
 }
 
-/** A crash, a freeze or a kill by the system. [stack] never holds an exception's message, which could quote user data. */
 class Incident(val time: Long, val kind: String, val version: String, val stack: String) {
     fun toJson(): JSONObject = JSONObject().put("time", time).put("kind", kind).put("version", version).put("stack", stack)
 
@@ -113,14 +108,12 @@ class Incident(val time: Long, val kind: String, val version: String, val stack:
             }
         }.take(MAX_STACK)
 
-        /** The main thread's part of the trace Android writes when an app stops responding. */
         fun mainThreadOf(trace: String): String =
             trace.lineSequence().dropWhile { !it.startsWith("\"main\"") }.takeWhile { it.isNotBlank() }.take(50).joinToString("\n")
                 .take(MAX_STACK)
     }
 }
 
-/** Totals for one day. Names are fixed words from the code, never anything the user typed or installed. */
 class DayTotals {
     val work = sortedMapOf<String, Timing>()
     val frames = sortedMapOf<String, Frames>()
@@ -133,22 +126,18 @@ class DayTotals {
     }
 }
 
-/** One installed copy of Glance. The time tells apart two builds with the same version name. */
 data class InstalledBuild(val version: String, val installed: Long) {
     companion object {
-        /** Measured before builds were told apart. */
         val UNKNOWN = InstalledBuild("", 0)
     }
 }
 
-/** Measurements of different builds never mix, so the effect of a change can be seen. */
 data class DayKey(val date: LocalDate, val build: InstalledBuild = InstalledBuild.UNKNOWN) : Comparable<DayKey> {
     override fun compareTo(other: DayKey) = compareValuesBy(this, other, { it.date }, { it.build.installed }, { it.build.version })
 
     fun encode() = if (build == InstalledBuild.UNKNOWN) "$date" else "$date|${build.installed}|${build.version}"
 
     companion object {
-        /** Throws DateTimeException for a bad date, as the caller expects. */
         fun parse(text: String): DayKey {
             val parts = text.split('|', limit = 3)
             val date = LocalDate.parse(parts[0])
@@ -161,7 +150,6 @@ class DiagnosticLog {
     val days = sortedMapOf<DayKey, DayTotals>()
     val incidents = ArrayList<Incident>()
 
-    /** Newest system exit record already copied, so none is counted twice. */
     var exitsReadUntil = 0L
 
     fun day(key: DayKey): DayTotals = days.getOrPut(key, ::DayTotals)
@@ -184,7 +172,6 @@ class DiagnosticLog {
         incidents.removeAll { it.time < oldest }
     }
 
-    /** Newest first. */
     fun builds(): List<InstalledBuild> = days.keys.map { it.build }.distinct().sortedByDescending { it.installed }
 
     fun totals(build: InstalledBuild) = DayTotals().also { all -> for ((key, totals) in days) if (key.build == build) all.add(totals) }
@@ -207,7 +194,6 @@ class DiagnosticLog {
         const val KEEP_DAYS = 14
         const val MAX_INCIDENTS = 20
 
-        /** Null if damaged or from a newer version; measurements are not worth rescuing. */
         fun fromJson(text: String): DiagnosticLog? = try {
             val json = JSONObject(text)
             if (json.getInt("version") != VERSION) null else DiagnosticLog().apply {

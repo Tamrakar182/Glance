@@ -23,22 +23,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Executor
 
-/**
- * Records where Glance is slow and what goes wrong, on this phone only. Nothing here can reach the network.
- * Totals collect in memory and are written when Glance leaves the screen, so recording causes no work while idle.
- */
 object Diagnostics {
     private lateinit var directory: File
     private lateinit var io: Executor
     private var log = DiagnosticLog()
     private var dirty = false
-    @Volatile private var stored = false // The file has been merged into [log]; writing before that would lose it.
+    @Volatile private var stored = false
     private var processReady = 0L
     @Volatile private var starting = false
     @Volatile private var returningSince = 0L
     private var build = InstalledBuild.UNKNOWN
 
-    /** The latest long pieces of work on the main thread, to explain frames that had to wait for it. */
     private val spanNames = arrayOfNulls<String>(SPANS)
     private val spanStarts = LongArray(SPANS)
     private val spanEnds = LongArray(SPANS)
@@ -56,11 +51,9 @@ object Diagnostics {
         build = InstalledBuild(BuildConfig.VERSION_NAME, context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime)
         val next = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            // A failure in here must not hide the crash itself.
             try {
                 if (enabled) {
                     writeCrash(error)
-                    // What led up to a crash is worth keeping too, once the older totals are part of it.
                     if (stored) write(synchronized(this) { log.toJson() })
                 }
             } catch (_: Throwable) {
@@ -69,14 +62,11 @@ object Diagnostics {
         }
     }
 
-    /** Follows the setting. Turning it off keeps what is stored until the user clears it. */
     fun configure(on: Boolean) {
         if (enabled == on) return
         enabled = on
         if (!on) synchronized(this) { if (!stored) log = DiagnosticLog() }
     }
-
-    // Recording. Safe from any thread.
 
     inline fun <T> time(name: String, block: () -> T): T {
         if (!enabled) return block()
@@ -98,7 +88,6 @@ object Diagnostics {
         nextSpan = (nextSpan + 1) % SPANS
     }
 
-    /** The measured work that overlaps the wait most. */
     private fun busyBetween(from: Long, to: Long): String {
         var found = "unknown"
         var most = 0L
@@ -112,7 +101,6 @@ object Diagnostics {
         return found
     }
 
-    /** Measures how long tasks wait for the single background thread, which one slow task can hold up. */
     fun measured(executor: Executor) = Executor { task ->
         val queued = System.nanoTime()
         executor.execute {
@@ -121,7 +109,6 @@ object Diagnostics {
         }
     }
 
-    /** [name] must be a fixed word: no app names, no text from the user. */
     @Synchronized fun problem(name: String, error: Throwable? = null) {
         if (!enabled) return
         today().problems.merge(if (error == null) name else "$name ${error.javaClass.simpleName}", 1, Int::plus)
@@ -132,19 +119,14 @@ object Diagnostics {
         return log.day(DayKey(LocalDate.now(), build))
     }
 
-    // Start-up
-
-    /** Only a launch right after the process began is a cold start; Android may also start it ahead of time. */
     fun activityCreated() {
         if (processReady == 0L) return
         starting = SystemClock.elapsedRealtime() - processReady < COLD_WINDOW_MS
         processReady = 0L
     }
 
-    /** Home has drawn its apps for the first time in this process. Called from the render thread. */
     fun homeDrawn() {
         val took = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
-        // Longer than this means nobody was waiting: the screen was off, or the process was made ready in advance.
         if (starting && took < LONGEST_START_MS) work(DiagnosticReport.COLD_START, took.toFloat())
         starting = false
     }
@@ -153,7 +135,6 @@ object Diagnostics {
         returningSince = SystemClock.elapsedRealtime()
     }
 
-    /** The first frame after [returning]. Called from the render thread. */
     fun returned() {
         val since = returningSince
         returningSince = 0L
@@ -162,13 +143,10 @@ object Diagnostics {
         if (took < LONGEST_START_MS) work(DiagnosticReport.RETURN, took.toFloat())
     }
 
-    /** Whatever was being timed did not happen in front of the user. */
     fun activityStopped() {
         starting = false
         returningSince = 0L
     }
-
-    // Frames
 
     class FrameWatcher(private val activity: Activity, private val surface: () -> String) : Window.OnFrameMetricsAvailableListener {
         private var watching = false
@@ -189,7 +167,6 @@ object Diagnostics {
         override fun onFrameMetricsAvailable(window: Window, metrics: FrameMetrics, dropped: Int) {
             if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return
             val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
-            // From Android 12 the system says how long this frame really had, buffering included.
             val budget = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0 } ?: budgetNanos else budgetNanos
             var longest = FramePart.WAITING
             var most = -1L
@@ -214,15 +191,11 @@ object Diagnostics {
         today().frames.getOrPut(surface, ::Frames).add(ms, slow, longest, busy)
     }
 
-    /** In the order of [FramePart]; the last is added up from two. */
     private val PARTS = intArrayOf(
         FrameMetrics.UNKNOWN_DELAY_DURATION, FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION,
         FrameMetrics.LAYOUT_MEASURE_DURATION, FrameMetrics.DRAW_DURATION, FrameMetrics.SYNC_DURATION, FrameMetrics.COMMAND_ISSUE_DURATION,
     )
 
-    // Storage
-
-    /** Writes what is new. Also the first read of the file and of Android's own exit records, kept away from start-up. */
     fun save(context: Context) {
         val app = context.applicationContext
         io.execute {
@@ -241,7 +214,6 @@ object Diagnostics {
         }
     }
 
-    /** Delivers a finished copy of everything on the main thread. */
     fun read(context: Context, deliver: (log: DiagnosticLog, report: String) -> Unit) {
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
@@ -257,7 +229,6 @@ object Diagnostics {
         val main = Handler(Looper.getMainLooper())
         io.execute {
             crashFiles().forEach(File::delete)
-            // Otherwise Android's older exit records would come straight back.
             val text = synchronized(this) {
                 log = DiagnosticLog().apply { exitsReadUntil = System.currentTimeMillis() }
                 stored = true
@@ -279,7 +250,7 @@ object Diagnostics {
         val before = try {
             DiagnosticLog.fromJson(String(file.readFully()))
         } catch (_: IOException) {
-            null // Not written yet.
+            null
         } ?: DiagnosticLog()
         val crashes = crashFiles()
         val found = if (enabled) {
@@ -314,7 +285,6 @@ object Diagnostics {
         File(directory, "$CRASH$now").writeText(Incident(now, "crash", BuildConfig.VERSION_NAME, Incident.stackOf(error)).toJson().toString())
     }
 
-    /** Freezes, native crashes and kills never reach the exception handler, but Android 11 and later remember them. */
     private fun systemExits(context: Context, after: Long): List<Incident> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()
         return try {
@@ -336,7 +306,6 @@ object Diagnostics {
         }
     }
 
-    /** The freeze itself is worth recording even when its trace is missing. */
     @TargetApi(30)
     private fun traceOf(exit: ApplicationExitInfo): String = try {
         exit.traceInputStream?.bufferedReader()?.use { Incident.mainThreadOf(it.readText()) }.orEmpty()

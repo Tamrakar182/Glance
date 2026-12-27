@@ -17,7 +17,6 @@ object Notes {
     fun encode(notes: List<Note>): String =
         JSONArray(notes.map { JSONObject().put("id", it.id).put("text", it.text) }).toString()
 
-    /** Null when the text is damaged, so it can be kept aside instead of overwritten. */
     fun decode(text: String): List<Note>? = try {
         val array = JSONArray(text)
         (0 until array.length()).map { array.getJSONObject(it).let { o -> Note(o.getLong("id"), o.getString("text")) } }
@@ -26,7 +25,6 @@ object Notes {
     }
 }
 
-/** A few temporary notes pinned to the dashboard, newest first. They never leave the phone unless shared. */
 @SuppressLint("ApplySharedPref")
 class NotesStore(context: Context, private val io: Executor) {
     private val prefs by lazy { context.getSharedPreferences("notes", Context.MODE_PRIVATE) }
@@ -52,7 +50,6 @@ class NotesStore(context: Context, private val io: Executor) {
         }
     }
 
-    /** False when the pad is full; nothing old is dropped to make room. */
     fun add(text: String): Boolean {
         if (notes.size >= Notes.MAX) return false
         update { listOf(Note(System.currentTimeMillis(), text)) + it }

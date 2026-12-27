@@ -13,13 +13,10 @@ import com.manjul.glance.core.typography.fit
 import com.manjul.glance.core.typography.lineHeight
 import com.manjul.glance.core.typography.wrap
 
-/** One line of settings. Tapping it runs [onTap]; [value] shows the current state. */
 sealed class Setting(val label: String) {
     class Heading(label: String) : Setting(label)
     class Choice(label: String, val value: String, val onHold: (() -> Unit)? = null, val onTap: () -> Unit) : Setting(label)
-    /** Something to read, not to change. */
     class Info(label: String, val value: String) : Setting(label)
-    /** Text of any length, wrapped. */
     class Paragraph(text: String) : Setting(text)
     class Stepper(label: String, val value: String, val onStep: (Int) -> Unit) : Setting(label)
 }
@@ -74,7 +71,6 @@ class SettingsView(context: Context, private val type: Type, private val close: 
         arrowPaint.strokeWidth = dp(1) * 1.75f
         arrow.rewind()
         if (title == CUSTOMIZE) {
-            // The panel goes down, and has no height to spare for a row above its title.
             val middle = y + titlePaint.lineHeight / 2
             arrow.moveTo(right - glyph * 0.75f, middle - glyph / 6)
             arrow.lineTo(right - glyph * 0.375f, middle + glyph / 6)
@@ -159,7 +155,6 @@ class SettingsView(context: Context, private val type: Type, private val close: 
 
     override fun drawBackdrop(canvas: Canvas) {
         canvas.drawColor(palette?.background ?: 0)
-        // The half-height panel needs an edge against the preview above it.
         if (title == CUSTOMIZE) canvas.drawRect(0f, 0f, width.toFloat(), dp(1), line)
     }
 

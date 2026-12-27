@@ -14,10 +14,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 
-/**
- * Numbers and overlays for finding out why something is slow or hard to hit.
- * Every use sits behind BuildConfig.DEBUG, so release builds do not contain this file at all.
- */
 object Inspector {
     class Toggle(val label: String) {
         var on = false
@@ -34,7 +30,7 @@ object Inspector {
 
     private const val FRAMES = 120
     private const val JANK_FACTOR = 1.5f
-    private val frames = FloatArray(FRAMES) // Milliseconds, as a ring.
+    private val frames = FloatArray(FRAMES)
     private var frameCount = 0
     private var janky = 0
     private var inputMs = 0f
@@ -60,7 +56,6 @@ object Inspector {
         layoutMs = nanos / 1e6f
     }
 
-    /** Called at the end of a surface's own drawing. */
     fun drawn(surface: View, canvas: Canvas, nanos: Long, targets: List<RectF>) {
         drawMs = nanos / 1e6f
         paint.style = Paint.Style.STROKE
@@ -74,7 +69,6 @@ object Inspector {
             canvas.drawRect(2f, 2f, surface.width - 2f, surface.height - 2f, paint)
         }
         if (redraws.on) {
-            // A new tint on every draw: what flickers is being redrawn.
             hue = (hue + 67) % 360
             canvas.drawColor(android.graphics.Color.HSVToColor(40, floatArrayOf(hue.toFloat(), 1f, 1f)))
         }
@@ -136,7 +130,6 @@ object Inspector {
                 listening = readings.on
                 listen(listening)
             }
-            // The overlay causes four frames a second itself, only while it shows readings.
             if (readings.on) refresh.run()
             invalidate()
         }

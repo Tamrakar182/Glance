@@ -16,7 +16,6 @@ import com.manjul.glance.integration.screentime.Wellbeing
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
-/** Told on the main thread when stored or fetched data changes. */
 interface DataListener {
     fun onDraftChanged()
     fun onAgendaChanged()
@@ -24,10 +23,8 @@ interface DataListener {
 }
 
 class GlanceApplication : Application() {
-    /** The screen in front. Stores outlive it, so it must clear this when destroyed. */
     var dataListener: DataListener? = null
 
-    /** The single background thread for disk and PackageManager work; ordering keeps writes consistent. */
     val io: Executor = Diagnostics.measured(Executors.newSingleThreadExecutor { Thread(it, "glance-io") })
     lateinit var type: Type
         private set

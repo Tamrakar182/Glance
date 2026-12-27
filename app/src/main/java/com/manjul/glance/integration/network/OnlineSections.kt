@@ -14,7 +14,6 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.util.concurrent.Executors
 
-/** Everything in Glance that can use the Internet. Created only once Weather or GitHub has been set up. */
 class OnlineSections(context: Context) {
     private val network = Executors.newSingleThreadExecutor { Thread(it, "glance-net") }
     private val main = Handler(Looper.getMainLooper())
@@ -24,7 +23,6 @@ class OnlineSections(context: Context) {
     val weather = CachedSource("weather", { prefs }, network, 30 * 60_000L, Weather::fetch, Weather::parse)
     val github = CachedSource("github", { prefs }, network, 60 * 60_000L, { GitHub.fetch(it, tokens.load()) }, GitHub::parse)
 
-    /** Delivers null if the search failed, as opposed to finding nothing. */
     fun searchCities(name: String, deliver: (List<City>?) -> Unit) = network.execute {
         val found = try {
             Weather.search(name)

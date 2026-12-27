@@ -8,7 +8,6 @@ import java.net.URL
 
 class HttpFailure(val status: Int) : IOException("HTTP $status")
 
-/** Small HTTPS requests for the optional sections. Call from the network thread only. */
 object Http {
     private const val TIMEOUT_MS = 10_000
     private const val MAX_BYTES = 2 shl 20
@@ -21,7 +20,6 @@ object Http {
         try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
-            // A redirect could carry the Authorization header to another host.
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("User-Agent", "Android")
             for ((name, value) in headers) connection.setRequestProperty(name, value)

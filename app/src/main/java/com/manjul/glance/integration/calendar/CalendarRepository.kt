@@ -20,7 +20,6 @@ import java.util.concurrent.Executor
 
 class CalendarInfo(val id: Long, val name: String, val account: String)
 
-/** Today's and tomorrow's events from calendars already synced to this device. Idle unless started. */
 class CalendarRepository(private val context: Context, private val io: Executor) {
     private val main = Handler(Looper.getMainLooper())
     private val resolver = context.contentResolver
@@ -32,10 +31,9 @@ class CalendarRepository(private val context: Context, private val io: Executor)
     private var generation = 0
     private val requery = Runnable(::query)
     private val observer = object : ContentObserver(main) {
-        /** One sync touches many rows; wait for it to go quiet. */
         override fun onChange(selfChange: Boolean) {
             stale = true
-            if (!running) return // Read once Glance is on screen again.
+            if (!running) return
             main.removeCallbacks(requery)
             main.postDelayed(requery, QUIET_MS)
         }
@@ -43,7 +41,6 @@ class CalendarRepository(private val context: Context, private val io: Executor)
 
     var onChange: () -> Unit = {}
 
-    /** Null while off, not permitted, or not loaded yet. */
     var agenda: Agenda? = null
         private set
     private var loadedFor: Pair<LocalDate, ZoneId>? = null
@@ -65,11 +62,9 @@ class CalendarRepository(private val context: Context, private val io: Executor)
             stale = true
             resolver.registerContentObserver(Instances.CONTENT_URI, true, observer)
         }
-        // The age is a safety net, should a change ever go unreported.
         if (stale || changed || SystemClock.elapsedRealtime() - loadedAt > MAX_AGE_MS) query()
     }
 
-    /** Off screen, changes are only noted. */
     fun stop() {
         if (!running) return
         running = false
@@ -86,7 +81,6 @@ class CalendarRepository(private val context: Context, private val io: Executor)
         onChange()
     }
 
-    /** Called each minute; only a new day or time zone needs another query. */
     fun onTimeChanged() {
         if (running && loadedFor != LocalDate.now() to ZoneId.systemDefault()) query()
     }
@@ -121,7 +115,6 @@ class CalendarRepository(private val context: Context, private val io: Executor)
                     ContentUris.appendId(it, range.first)
                     ContentUris.appendId(it, range.last)
                 }.build()
-                // Instances expands recurring events; cancelled and declined occurrences are left out.
                 resolver.query(
                     uri, COLUMNS,
                     "${Calendars.VISIBLE} = 1 AND (${Events.STATUS} IS NULL OR ${Events.STATUS} != ${Events.STATUS_CANCELED})" +
@@ -155,7 +148,6 @@ class CalendarRepository(private val context: Context, private val io: Executor)
 
     private inline fun timedRead(block: () -> Unit) = Diagnostics.time("calendar.load") { read(block) }
 
-    /** Permission can be withdrawn at any moment, and vendor providers can fail; neither may take Home down. */
     private inline fun read(block: () -> Unit): Boolean = try {
         block()
         true

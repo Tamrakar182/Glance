@@ -16,12 +16,9 @@ import org.json.JSONObject
 enum class Align { LEFT, CENTER, RIGHT }
 enum class ThemeMode { DARK, LIGHT }
 enum class VerticalPosition { TOP, MIDDLE, BOTTOM }
-/** What a double tap or a swipe down on Home does. */
 enum class DoubleTapAction { SEARCH, DRAWER, SETTINGS, NONE }
 
-/** Everything the user has chosen. Immutable; replaced as a whole and stored as versioned JSON. */
 data class GlanceConfig(
-    /** Apps, and sets by their [AppSet.key]. */
     val favourites: List<AppKey> = emptyList(),
     val sets: List<AppSet> = emptyList(),
     val aliases: Map<AppKey, String> = emptyMap(),
@@ -55,27 +52,20 @@ data class GlanceConfig(
     val presets: List<Preset> = DEFAULT_PRESETS,
     val cashewInstant: Boolean = false,
     val trustedCashewSigner: String? = null,
-    /** Up to [WheelAction.MAX], clockwise from the top. The wheel shares its circle between however many there are. */
     val wheel: List<WheelAction> = WheelAction.DEFAULTS,
     val wheelRadiusDp: Int = 120,
     val focusMinutes: Int = 25,
-    /** Null means Google Keep. */
     val notesApp: AppKey? = null,
     val sections: List<Section> = Section.DEFAULTS,
-    /** False reads the Digital Wellbeing widget, which needs no permission. True needs usage access. */
     val screenTimeInGlance: Boolean = false,
     val collapsedSections: Set<Section> = emptySet(),
     val city: City? = null,
     val githubUser: String = "",
     val swipeDown: DoubleTapAction = DoubleTapAction.SEARCH,
-    /** Puts Pocket on the left and the dashboard on the right. */
     val swapPages: Boolean = false,
-    /** Percent of the designed animation speed; 0 turns motion off. */
     val motionSpeed: Int = 100,
     val highContrast: Boolean = false,
-    /** Null means the colour of the theme. */
     val textColor: Int? = null,
-    /** Keeps measurements and crash records on this phone. They are never sent anywhere. */
     val diagnostics: Boolean = true,
 ) {
     fun set(id: Int): AppSet? = sets.firstOrNull { it.id == id }
@@ -88,20 +78,17 @@ data class GlanceConfig(
 
     fun changeSet(id: Int, change: (AppSet) -> AppSet): GlanceConfig = copy(sets = sets.map { if (it.id == id) change(it) else it })
 
-    /** Replaces the action at [slot], or adds one when there is none there yet. */
     fun withWheelAction(slot: Int, action: WheelAction): GlanceConfig = copy(
         wheel = if (slot in wheel.indices) wheel.mapIndexed { i, old -> if (i == slot) action else old }
         else (wheel + action).take(WheelAction.MAX),
     )
 
-    /** Two actions of the wheel trade places, or two apps of the set [setId]. All the others stay where they are. */
     fun withSwapped(setId: Int?, a: Int, b: Int): GlanceConfig =
         if (setId == null) copy(wheel = wheel.swapped(a, b)) else changeSet(setId) { it.copy(apps = it.apps.swapped(a, b)) }
 
     private fun <T> List<T>.swapped(a: Int, b: Int): List<T> =
         if (a !in indices || b !in indices) this else toMutableList().also { it[a] = this[b]; it[b] = this[a] }
 
-    /** Also clears every place that referred to it. The wheel closes the gap. */
     fun withoutSet(id: Int): GlanceConfig = copy(sets = sets.filter { it.id != id }).withoutBrokenSets()
 
     private fun withoutBrokenSets(): GlanceConfig {
@@ -196,10 +183,6 @@ data class GlanceConfig(
         val MOTION_RANGE = 0..200
         private const val OPAQUE_WHITE = -1
 
-        /**
-         * Reads stored or imported configuration. Bad individual fields fall back to defaults;
-         * null means the text is not usable at all (not JSON, or written by a newer version).
-         */
         fun fromJson(text: String): GlanceConfig? {
             val json = try {
                 JSONObject(text)
@@ -222,7 +205,6 @@ data class GlanceConfig(
                 homeWeight = json.optInt("homeWeight", base.homeWeight).coerceIn(WEIGHT_RANGE),
                 homeSpacingDp = json.optInt("homeSpacingDp", base.homeSpacingDp).coerceIn(SPACING_RANGE),
                 homePosition = json.enum("homePosition", base.homePosition),
-                // Until 0.2.0 this was "wallpaper", saved as false for everyone who never chose; that value is ignored.
                 wallpaper = json.optBoolean("showWallpaper", base.wallpaper),
                 wallpaperDim = json.optInt("wallpaperDim", base.wallpaperDim).coerceIn(DIM_RANGE),
                 fastScroller = json.optBoolean("fastScroller", base.fastScroller),
@@ -244,7 +226,6 @@ data class GlanceConfig(
                 presets = json.optJSONArray("presets")?.let(::presets) ?: base.presets,
                 cashewInstant = json.optBoolean("cashewInstant", base.cashewInstant),
                 trustedCashewSigner = json.optString("trustedCashewSigner").ifEmpty { null },
-                // Up to 0.4.0 this was always eight long, with "empty:" for the gaps. Those are dropped here.
                 wheel = json.optJSONArray("wheel")?.strings()?.mapNotNull(WheelAction::parse)?.take(WheelAction.MAX) ?: base.wheel,
                 wheelRadiusDp = json.optInt("wheelRadiusDp", base.wheelRadiusDp).coerceIn(WHEEL_RADIUS_RANGE),
                 focusMinutes = json.optInt("focusMinutes", base.focusMinutes).coerceIn(FOCUS_RANGE),
@@ -263,7 +244,6 @@ data class GlanceConfig(
             ).withoutBrokenSets()
         }
 
-        /** A missing list means defaults; an empty one is a choice. */
         private fun JSONObject.names(key: String, default: List<String>): List<String> {
             val list = optJSONArray(key) ?: return default
             return list.strings().map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_NAMES)
@@ -287,7 +267,6 @@ data class GlanceConfig(
         }.distinctBy { it.id }.take(AppSet.MAX_SETS)
 
         private fun city(json: JSONObject): City? {
-            // These go straight into a web address, so only plain numbers are accepted.
             val latitude = json.optString("lat").takeIf(COORDINATE::matches) ?: return null
             val longitude = json.optString("lon").takeIf(COORDINATE::matches) ?: return null
             return City(json.optString("name"), json.optString("region"), latitude, longitude)

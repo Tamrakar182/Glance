@@ -5,13 +5,11 @@ import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
-/** One searchable application. All text work happens once, when the index is built. */
 class AppEntry(val key: AppKey, val systemLabel: String, alias: String?) {
     val label: String = alias?.takeIf { it.isNotBlank() } ?: systemLabel
     internal val name = SearchText.of(label)
     internal val originalName = if (label == systemLabel) null else SearchText.of(systemLabel)
 
-    /** Heading used by the drawer: an uppercase letter, or '#' for anything else. */
     val section: String = name.text.firstCodePoint()
         ?.takeIf(Character::isLetter)
         ?.let { String(Character.toChars(Character.toUpperCase(it))) } ?: "#"
@@ -19,7 +17,6 @@ class AppEntry(val key: AppKey, val systemLabel: String, alias: String?) {
 
 private fun String.firstCodePoint(): Int? = if (isEmpty()) null else codePointAt(0)
 
-/** Label folded for matching: case and accents removed, separators dropped, word starts remembered. */
 internal class SearchText private constructor(val text: String, val wordStarts: BooleanArray) {
     val initials: String = buildString { for (i in text.indices) if (wordStarts[i]) append(text[i]) }
 
@@ -31,7 +28,6 @@ internal class SearchText private constructor(val text: String, val wordStarts: 
             var boundary = true
             var previousLower = false
             for (char in source) {
-                // Only Latin-style accents are dropped; vowel signs in scripts such as Devanagari carry meaning.
                 if (char in '\u0300'..'\u036F') continue
                 if (!isSearchable(char)) {
                     boundary = true
@@ -58,7 +54,6 @@ internal class SearchText private constructor(val text: String, val wordStarts: 
     }
 }
 
-/** Immutable, alphabetically sorted snapshot of launchable applications. [extras], such as sets, are found by search and key, but never listed. */
 class AppIndex(entries: Collection<AppEntry>, private val extras: List<AppEntry> = emptyList()) {
     val entries: List<AppEntry>
     private val byKey: Map<AppKey, AppEntry> = (entries + extras).associateBy { it.key }
@@ -77,12 +72,10 @@ class AppIndex(entries: Collection<AppEntry>, private val extras: List<AppEntry>
 
     operator fun get(key: AppKey): AppEntry? = byKey[key]
 
-    /** [recent] lists recently launched applications, newest first. It only breaks ties within a match tier. */
     fun search(query: String, recent: List<AppKey> = emptyList(), withExtras: Boolean = false): List<AppEntry> {
         val needle = SearchText.of(query).text
         if (needle.isEmpty()) return if (query.isBlank()) entries else emptyList()
         val hits = ArrayList<Hit>()
-        // Extras come first, so they win a tie with an app of the same name.
         val searched = if (withExtras) extras + entries else entries
         for ((position, entry) in searched.withIndex()) {
             val own = score(needle, entry.name)
@@ -119,7 +112,6 @@ class AppIndex(entries: Collection<AppEntry>, private val extras: List<AppEntry>
             return fuzzy(needle, name)
         }
 
-        /** Ordered subsequence match anchored to a word start; tighter matches score higher. */
         private fun fuzzy(needle: String, name: SearchText): Int {
             if (needle.length < 2) return 0
             var best = 0

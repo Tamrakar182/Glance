@@ -18,16 +18,11 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 
-/**
- * Typefaces and text paints. The bundled font is read once on [io]; every weight is then built from that memory.
- * Paints are created during layout and reused while drawing.
- */
 class Type(private val context: Context, io: Executor) {
     private val faces = SparseArray<Typeface>()
     private var fontData: ByteBuffer? = null
     private var whenReady: (() -> Unit)? = null
 
-    /** False until the bundled font is in memory. Nothing should be laid out before then. */
     var isReady = false
         private set
 
@@ -59,7 +54,6 @@ class Type(private val context: Context, io: Executor) {
         }
     }
 
-    /** Runs [action] now or once the font has loaded. Only the latest caller is kept. */
     fun onReady(action: () -> Unit) {
         if (isReady) action() else whenReady = action
     }
@@ -87,7 +81,6 @@ class Type(private val context: Context, io: Executor) {
 
 val Paint.lineHeight: Float get() = descent() - ascent()
 
-/** Splits [text] into lines no wider than [width], at spaces where there are any. */
 fun TextPaint.wrap(text: String, width: Float): List<String> {
     val lines = ArrayList<String>()
     var from = 0

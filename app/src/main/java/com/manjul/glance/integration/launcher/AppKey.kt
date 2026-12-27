@@ -1,6 +1,5 @@
 package com.manjul.glance.integration.launcher
 
-/** Stable identity of a launchable activity: component plus the serial number of its user profile. */
 data class AppKey(val packageName: String, val className: String, val userSerial: Long) {
 
     fun encode(): String = "$packageName/$className#$userSerial"

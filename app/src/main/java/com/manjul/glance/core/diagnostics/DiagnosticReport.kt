@@ -4,7 +4,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
-/** Plain text for a person to read, with the worst things first. */
 object DiagnosticReport {
     fun write(log: DiagnosticLog, header: String, zone: ZoneId): String = buildString {
         appendLine("Glance diagnostics").appendLine(header)
@@ -72,9 +71,7 @@ object DiagnosticReport {
             "${it.label} ${frames.causes[it.ordinal]}$known"
         }
 
-    /** Process start until Home has drawn its apps. */
     const val COLD_START = "start.cold"
 
-    /** Coming back from an app until the first frame. */
     const val RETURN = "start.return"
 }

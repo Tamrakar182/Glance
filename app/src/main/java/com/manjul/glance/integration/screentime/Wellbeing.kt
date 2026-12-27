@@ -17,21 +17,14 @@ import android.widget.RemoteViews
 import android.widget.TextView
 import com.manjul.glance.core.diagnostics.Diagnostics
 
-/** Today's numbers exactly as Digital Wellbeing words them, with its most used apps first. */
 class WellbeingReading(val total: String, val spokenTotal: String, val apps: List<Pair<String, String>>)
 
-/**
- * Google's Digital Wellbeing has no interface for other apps, but it has a screen time widget. Glance hosts that
- * widget without showing it and reads its labelled texts. Android asks the user once before it is added.
- * Main thread only.
- */
 class Wellbeing(private val context: Context) {
     private val manager = AppWidgetManager.getInstance(context)
     private val main = Handler(Looper.getMainLooper())
     private val host = object : AppWidgetHost(context, HOST_ID) {
         override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?): AppWidgetHostView = Reader(context)
     }
-    /** Kept while Glance is away: building it again takes several frames. */
     private var view: AppWidgetHostView? = null
     private var listening = false
     private var refreshedAt = 0L
@@ -42,7 +35,6 @@ class Wellbeing(private val context: Context) {
         private set
     val isConnected: Boolean get() = widgetId != null
 
-    /** The usage page, else the first page, else null when the phone has neither. */
     fun intent(): Intent? = listOf("APP_USAGE_DASHBOARD", "HOME")
         .map { Intent("$PACKAGE.action.$it").setPackage(PACKAGE) }
         .firstOrNull { context.packageManager.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) != null }
@@ -52,7 +44,6 @@ class Wellbeing(private val context: Context) {
 
     val hasWidget: Boolean get() = provider() != null
 
-    /** Adds the widget. Returns the system's question to show when the user has to agree first. */
     fun connect(): Intent? {
         val provider = provider() ?: return null
         if (isConnected) return null
@@ -67,7 +58,6 @@ class Wellbeing(private val context: Context) {
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, size())
     }
 
-    /** After the user answered. Ids that were refused are handed back. */
     fun finishConnecting() {
         val before = widgetId
         widgetId = boundId()
@@ -84,10 +74,6 @@ class Wellbeing(private val context: Context) {
         reading = null
     }
 
-    /**
-     * Listens while the dashboard is in use, and asks for fresh numbers at most once a minute.
-     * Reading the widget can take several frames, so it waits until the page has stopped moving.
-     */
     fun refresh() {
         if (widgetId == null) return
         main.removeCallbacks(load)
@@ -104,14 +90,13 @@ class Wellbeing(private val context: Context) {
                 listening = true
             }
             if (view == null) view = host.createView(context, id, manager.getAppWidgetInfo(id) ?: return).also { view ->
-                // Never on screen, but the widget picks its layout by size.
                 val density = context.resources.displayMetrics.density
                 val width = (WIDTH_DP * density).toInt()
                 val height = (HEIGHT_DP * density).toInt()
                 view.measure(exactly(width), exactly(height))
                 view.layout(0, 0, width, height)
             }
-        } catch (e: RuntimeException) { // The widget service rethrows whatever went wrong on its side.
+        } catch (e: RuntimeException) {
             Log.w("Glance", "The Digital Wellbeing widget is unavailable", e)
             Diagnostics.problem("wellbeing.widget", e)
             return
@@ -119,7 +104,6 @@ class Wellbeing(private val context: Context) {
         val now = SystemClock.elapsedRealtime()
         if (refreshedAt != 0L && now - refreshedAt < MIN_AGE_MS) return
         refreshedAt = now
-        // The widget does not update on a schedule; this is its own refresh button.
         main.post { view?.let { find<View>(it, "screen_time_refresh_view") }?.performClick() }
     }
 
@@ -135,7 +119,6 @@ class Wellbeing(private val context: Context) {
     private fun read(view: AppWidgetHostView) {
         val total = find<TextView>(view, "total_screen_time")
         val text = total?.text?.toString().orEmpty()
-        // Shown while loading, or renamed by an update of Digital Wellbeing: keep what we had.
         if (text.isBlank()) return
         val apps = (1..3).mapNotNull { n ->
             if (find<View>(view, "app${n}_container")?.visibility != View.VISIBLE) return@mapNotNull null

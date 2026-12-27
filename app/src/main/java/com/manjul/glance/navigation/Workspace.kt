@@ -24,10 +24,6 @@ import com.manjul.glance.feature.sets.AppSet
 import com.manjul.glance.feature.settings.SettingsView
 import kotlin.math.hypot
 
-/**
- * Root of the launcher and the only place that decides which surface owns a drag.
- * Surfaces move by translation, so transitions never redraw their text.
- */
 @SuppressLint("ViewConstructor")
 class Workspace(
     context: Context,
@@ -44,9 +40,9 @@ class Workspace(
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
     private val density = resources.displayMetrics.density
-    private val drawerSpring = Spring() // Pixels: 0 is open, height is closed.
+    private val drawerSpring = Spring()
     private val pullSpring = Spring()
-    private val pageSpring = Spring() // Pixels: page index times width.
+    private val pageSpring = Spring()
     private var pages: List<View> = listOf(dashboard, home, pocket)
     private val homePage = pages.indexOf(home)
     private var page = homePage
@@ -60,7 +56,7 @@ class Workspace(
     private var grabY = 0f
     private var grabValue = 0f
 
-    private val customizeSpring = Spring(restDistance = 0.002f, restVelocity = 0.02f) // 0 is Home, 1 is the preview.
+    private val customizeSpring = Spring(restDistance = 0.002f, restVelocity = 0.02f)
     private var pinchStart = 0f
     private var insetLeft = 0
     private var safeTop = 0
@@ -69,11 +65,9 @@ class Workspace(
     var onCustomize: (Boolean) -> Unit = {}
     var onSwipeDown: () -> Unit = {}
 
-    /** Lets settings leave a page of their own first. Returns true if there was one. */
     var onSettingsBack: () -> Boolean = { false }
     var onSettingsClosed: () -> Unit = {}
 
-    /** Fixed name of what the user is looking at, for measurements. */
     val showing: String
         get() = when {
             sheet.isOpen -> "sheet"
@@ -85,10 +79,8 @@ class Workspace(
             else -> "home"
         }
 
-    /** The dashboard is coming into view, so its data is worth refreshing. */
     var onDashboardShown: () -> Unit = {}
 
-    /** Home shrinks to a live preview above a half-height settings panel. */
     var isCustomizing = false
         private set
 
@@ -112,28 +104,20 @@ class Workspace(
         settings.visibility = GONE
     }
 
-    // Backdrop
-
     private var backdrop = 0
     private var dim = Fade(0f)
     private var entrance = Fade(1f)
 
-    /** The colour behind every surface. Over a wallpaper it is translucent, and lifts whenever Glance loses focus. */
     fun setBackdrop(color: Int) {
         backdrop = color
         applyBackdrop()
     }
 
-    /**
-     * Opening Recents shrinks this whole window. A dimmed window would show as a dark card over the wallpaper,
-     * so the dimming goes away first and comes back with the focus.
-     */
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         fade(dim, if (hasWindowFocus) 1f else 0f)
     }
 
-    /** Home fades in over the wallpaper when coming back, instead of appearing at once. */
     fun returned() {
         if (backdrop ushr 24 == 0xFF) return
         entrance.value = 0f
@@ -162,8 +146,6 @@ class Workspace(
             value = if (value < target) minOf(target, value + step) else maxOf(target, value - step)
         }
     }
-
-    // Navigation
 
     fun openDrawer(search: Boolean, startVelocity: Float = 0f) {
         isDrawerOpen = true
@@ -233,7 +215,6 @@ class Workspace(
         updateAccessibility()
     }
 
-    /** Handles BACK. Returns false when Home is already showing on its own. */
     fun goBack(): Boolean {
         when {
             sheet.isOpen -> sheet.close(animate = true)
@@ -256,20 +237,17 @@ class Workspace(
 
     fun openDashboard() = showPage(pages.indexOf(dashboard), animate = true)
 
-    /** Called while the finger is still down on Home; the rest of that touch then steers the wheel. */
     fun openWheel(config: GlanceConfig, palette: Palette, x: Float, y: Float, held: Boolean) {
         wheel.open(config, palette, x, y, tap = !held)
         if (held) drag = Drag.WHEEL
         updateAccessibility()
     }
 
-    /** Shows the apps of one set around the middle of the screen, over whatever is there. */
     fun openSet(config: GlanceConfig, palette: Palette, set: AppSet) {
         wheel.openSet(config, palette, set, width / 2f, height / 2f)
         updateAccessibility()
     }
 
-    /** The wheel, or one [set], with items that can be dragged to other places. */
     fun arrangeWheel(config: GlanceConfig, palette: Palette, set: AppSet?) {
         wheel.arrange(config, palette, set, width / 2f, height / 2f)
         updateAccessibility()
@@ -280,7 +258,6 @@ class Workspace(
         updateAccessibility()
     }
 
-    /** Which page each sideways swipe reaches. Home always stays in the middle. */
     fun swapPages(swapped: Boolean) {
         val wanted = if (swapped) listOf(pocket, home, dashboard) else listOf(dashboard, home, pocket)
         if (wanted == pages) return
@@ -316,7 +293,7 @@ class Workspace(
             val x = i * width - pageSpring.value
             val view = pages[i]
             view.translationX = x
-            if (view === home) continue // applyDrawer decides when Home can be hidden.
+            if (view === home) continue
             val visible = if (kotlin.math.abs(x) < width) VISIBLE else GONE
             if (view.visibility == visible) continue
             view.visibility = visible
@@ -337,7 +314,6 @@ class Workspace(
             else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
-    /** Follows Android's predictive Back gesture: the drawer sinks slightly before it closes. */
     fun previewBack(progress: Float) {
         if (!isDrawerOpen || isSettingsOpen || sheet.isOpen || drawer.hasQuery || drag != Drag.NONE) return
         if (progress > 0f) {
@@ -347,8 +323,6 @@ class Workspace(
             moveDrawer(0f, 0f, animate = true)
         }
     }
-
-    // Motion
 
     private fun moveDrawer(target: Float, startVelocity: Float, animate: Boolean) {
         if (animate && FrameLoop.animationsEnabled && height > 0) {
@@ -391,7 +365,6 @@ class Workspace(
 
     private fun applyDrawer() {
         drawer.translationY = drawerSpring.value.coerceAtLeast(0f)
-        // Home is hidden once covered so it costs nothing to composite.
         home.visibility = if (drawerSpring.value <= 0f && drawer.visibility == VISIBLE) INVISIBLE else VISIBLE
         if (!isDrawerOpen && drag != Drag.DRAWER && !drawerSpring.isRunning && drawer.visibility == VISIBLE) {
             drawer.visibility = GONE
@@ -399,8 +372,6 @@ class Workspace(
             home.requestFocus()
         }
     }
-
-    // Touch
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val handled = super.dispatchTouchEvent(event)
@@ -414,7 +385,6 @@ class Workspace(
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         if (drag == Drag.WHEEL) {
             wheel.drag(event)
-            // A finger that never moved lifts here, not in onTouchEvent. Without this the next tap would still steer the wheel.
             if (event.actionMasked == MotionEvent.ACTION_UP) end()
             return true
         }
@@ -422,7 +392,6 @@ class Workspace(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 begin(event)
-                // Catch a moving drawer under the finger instead of pressing through it.
                 if (drawerSpring.isRunning) {
                     grab(Drag.DRAWER, event)
                     return true
@@ -446,7 +415,6 @@ class Workspace(
                 return decide(event)
             }
             MotionEvent.ACTION_UP -> {
-                // A quick swipe during a slow frame can arrive as nothing but its start and end.
                 velocity?.addMovement(event)
                 if (decide(event)) {
                     follow(event)
@@ -460,7 +428,7 @@ class Workspace(
         return false
     }
 
-    @SuppressLint("ClickableViewAccessibility") // Taps belong to the child surfaces.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (drag == Drag.WHEEL) {
             wheel.drag(event)
@@ -471,7 +439,6 @@ class Workspace(
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (drag != Drag.NONE || decide(event)) follow(event)
             MotionEvent.ACTION_UP -> {
-                // After a slow frame the finger can be far from the last move that arrived.
                 if (drag != Drag.NONE || decide(event)) follow(event)
                 release(cancelled = false)
             }
@@ -515,7 +482,6 @@ class Workspace(
 
     private fun grab(kind: Drag, event: MotionEvent) {
         drag = kind
-        // Measured from where the finger went down, so a slow frame at the start costs no distance.
         grabY = startY + (event.y - startY).coerceIn(-slop, slop)
         grabX = startX + (event.x - startX).coerceIn(-slop, slop)
         if (kind == Drag.DRAWER) {
@@ -549,7 +515,6 @@ class Workspace(
             drawerSpring.snapTo((grabValue + moved).coerceIn(0f, height.toFloat()))
             applyDrawer()
         } else {
-            // Approaches PULL_LIMIT without reaching it, so the pull always feels attached but never runs away.
             val limit = PULL_LIMIT_DP * density
             val pull = (grabValue + moved).coerceAtLeast(0f)
             pullSpring.snapTo(limit * pull / (pull + limit))
@@ -589,16 +554,13 @@ class Workspace(
         }
     }
 
-    // Layout
-
-    @Suppress("DEPRECATION") // Typed insets need API 30.
+    @Suppress("DEPRECATION")
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
             spreadInsets(safe.left, safe.top, safe.right, safe.bottom, maxOf(safe.bottom, keyboard))
         } else {
-            // stableInsetBottom is 0 on Android 10 in this window; these two leave the keyboard out as well.
             val bottom = minOf(
                 insets.systemWindowInsetBottom,
                 maxOf(insets.tappableElementInsets.bottom, insets.mandatorySystemGestureInsets.bottom),

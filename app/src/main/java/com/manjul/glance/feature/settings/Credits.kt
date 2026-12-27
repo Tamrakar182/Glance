@@ -1,6 +1,5 @@
 package com.manjul.glance.feature.settings
 
-/** Something Glance ships or shows that others made. Without [file], the licence covers data and is only linked. */
 class Credit(
     val name: String,
     val notice: String,
@@ -10,7 +9,6 @@ class Credit(
     val file: String? = null,
 )
 
-/** Who made what, shown under Settings, Licences. `THIRD_PARTY_NOTICES.md` says the same; change both. */
 object Credits {
     const val SOURCE = "https://github.com/Tamrakar182/Glance"
 
@@ -41,7 +39,6 @@ object Credits {
         ),
     )
 
-    /** Licence files are broken at 70-odd columns; joining each paragraph lets it wrap to the screen instead. */
     fun paragraphs(text: String): List<String> = text.split(Regex("""\r?\n[ \t]*\r?\n"""))
         .map { block -> block.lines().map(String::trim).filter { line -> line.isNotEmpty() && line.any { it != '-' } }.joinToString(" ") }
         .filter(String::isNotEmpty)

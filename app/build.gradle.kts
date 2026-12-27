@@ -4,8 +4,6 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-// Release signing comes from keystore.properties here, or from the environment on GitHub. See docs/RELEASING.md.
-// With neither, the release build still works and is left unsigned.
 val signing = Properties().apply {
     val text = providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties")).asText.orNull
     if (text != null) load(text.reader())
@@ -39,7 +37,6 @@ android {
 
     buildTypes {
         debug {
-            // A separate app, so that development never touches the settings of the real one.
             applicationIdSuffix = ".debug"
             manifestPlaceholders["label"] = "Glance Debug"
         }
@@ -55,7 +52,6 @@ android {
         buildConfig = true
     }
 
-    // Uncompressed so the typeface is memory-mapped instead of inflated at startup.
     androidResources {
         noCompress += "ttf"
     }

@@ -29,7 +29,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.lang.ref.WeakReference
 
-/** Drives the real launcher. Changes no settings. */
 @RunWith(AndroidJUnit4::class)
 class LauncherTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -37,7 +36,6 @@ class LauncherTest {
 
     @Before fun open() {
         val context = instrumentation.targetContext
-        // The system may have restarted Glance as the home screen already, so attach to whatever instance is in front.
         context.startActivity(
             Intent(context, MainActivity::class.java).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
@@ -84,7 +82,6 @@ class LauncherTest {
             onMain { workspace.goHome(animate = false); show() }
             SystemClock.sleep(900)
             val controls = ArrayList<AccessibilityNodeInfo>()
-            // The first read can come before the accessibility service has connected.
             waitUntil("$name to offer something to TalkBack") {
                 controls.clear()
                 collect(instrumentation.uiAutomation.rootInActiveWindow, controls)
@@ -113,7 +110,6 @@ class LauncherTest {
         }
     }
 
-    /** Beside an edge the wheel is drawn away from the finger, so a tap must count where the wheel is, not where the hold was. */
     @Test fun afterHoldingStillATapInTheMiddleOfTheWheelOnlyClosesIt() {
         val x = 12 * workspace.resources.displayMetrics.density
         val y = workspace.height * 0.4f
@@ -141,7 +137,6 @@ class LauncherTest {
         waitUntil("the wheel to close") { !workspace.isWheelOpen }
     }
 
-    /** The finger is far from the middle when the set opens under it, so lifting there must not choose anything. */
     @Test fun restingOnASetOpensItUnderTheFinger() {
         openTestWheel()
         dragFromTheMiddle(up = true, restMs = 1200)
@@ -151,7 +146,6 @@ class LauncherTest {
 
     @Test fun twoActionsShareTheWholeCircle() {
         openTestWheel()
-        // Well off to the side, which with eight directions would be another one.
         dragFromTheMiddle(up = false, restMs = 0, sideways = 0.8f)
         waitUntil("the dashboard") { !workspace.isWheelOpen && workspace.showing == "dashboard" }
     }
@@ -164,7 +158,6 @@ class LauncherTest {
         workspace.arrangeWheel(config, Palette.of(config), config.sets[0])
     }
 
-    /** The set exists only here, so saving the swap changes nothing on this phone. */
     private fun swapsTwoApps(holdMs: Long, open: (GlanceConfig) -> Unit) {
         val apps = listOf("one", "two", "three", "four").map { AppKey("com.example.$it", "a", 0) }
         val config = GlanceConfig(sets = listOf(AppSet(987_654, "Test set", apps)))
@@ -200,7 +193,6 @@ class LauncherTest {
         assertEquals(false, workspace.isSettingsOpen)
     }
 
-    /** A set above and the dashboard below. The configuration is only shown, never saved. */
     private fun openTestWheel() {
         val config = GlanceConfig(
             sets = listOf(AppSet(1, "Test set", listOf(AppKey("com.example.one", "a", 0), AppKey("com.example.two", "a", 0)))),
@@ -246,7 +238,6 @@ class LauncherTest {
         }
     }
 
-    /** Two fingers, side by side, moving between the given distances from the middle. */
     private fun pinch(x: Float, y: Float, from: Float, to: Float) {
         val start = SystemClock.uptimeMillis()
         send(start, MotionEvent.ACTION_DOWN, 1, x, y, from)
@@ -270,7 +261,6 @@ class LauncherTest {
             start, SystemClock.uptimeMillis(), action, fingers, properties, coordinates, 0, 0, 1f, 1f, 0, 0,
             InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
-        // Over a wallpaper Android sends touches to it as well, and newer versions reject sendPointerSync for that.
         assertTrue("touch was not delivered", instrumentation.uiAutomation.injectInputEvent(event, true))
         event.recycle()
     }

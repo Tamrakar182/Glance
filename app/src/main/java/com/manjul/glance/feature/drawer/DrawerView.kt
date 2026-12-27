@@ -13,7 +13,6 @@ import com.manjul.glance.core.theme.Palette
 import com.manjul.glance.core.typography.Type
 import com.manjul.glance.integration.launcher.AppKey
 
-/** Search field above the application list. */
 @SuppressLint("ViewConstructor")
 class DrawerView(context: Context, private val type: Type, private val actions: Actions) : ViewGroup(context) {
     interface Actions {
@@ -59,7 +58,6 @@ class DrawerView(context: Context, private val type: Type, private val actions: 
         requestLayout()
     }
 
-    /** The next chosen application goes to [onPick] instead of being launched. */
     fun pick(prompt: String, onPick: (AppEntry) -> Unit) {
         picker = onPick
         search.hint = prompt
@@ -69,7 +67,6 @@ class DrawerView(context: Context, private val type: Type, private val actions: 
 
     fun closeKeyboard() = search.closeKeyboard()
 
-    /** Returns true if there was a query to clear. */
     fun clearQuery(): Boolean {
         if (search.length() == 0) return false
         search.setText("")

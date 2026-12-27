@@ -6,10 +6,6 @@ import android.view.Choreographer
 import com.manjul.glance.BuildConfig
 import com.manjul.glance.core.debug.Inspector
 
-/**
- * Calls [step] once per display frame until it returns false. Nothing is scheduled while stopped.
- * Transitions follow the chosen animation speed; scrolling, which belongs to the finger, does not.
- */
 class FrameLoop(private val isTransition: Boolean = true, private val step: (seconds: Float) -> Boolean) {
     private val choreographer = Choreographer.getInstance()
     private var lastNanos = 0L
@@ -33,7 +29,6 @@ class FrameLoop(private val isTransition: Boolean = true, private val step: (sec
     }
 
     private fun onFrame(nanos: Long) {
-        // The first frame only sets the time origin; later gaps are capped so a stall cannot cause a jump.
         val seconds = if (lastNanos == 0L) 0f else ((nanos - lastNanos) / 1e9f).coerceAtMost(MAX_STEP)
         lastNanos = nanos
         val speed = if (isTransition && speed > 0f) speed else 1f
@@ -50,10 +45,8 @@ class FrameLoop(private val isTransition: Boolean = true, private val step: (sec
         private const val MAX_STEP = 0.05f
         private const val SLOW_MOTION = 5f
 
-        /** 1 is the designed speed, 0 means no motion. */
         var speed = 1f
 
-        /** False when animations are off in Glance or in Android; callers should jump to the end state. */
         val animationsEnabled: Boolean
             get() = speed > 0f && ValueAnimator.areAnimatorsEnabled() && !(BuildConfig.DEBUG && Inspector.still.on)
 

@@ -33,12 +33,10 @@ class BatteryState(val percent: Int, val charging: Boolean, val full: Boolean, v
 
 data class BatterySample(val time: Long, val percent: Int)
 
-/** Pure rules for the sample list, kept apart from storage. */
 object BatterySamples {
     const val WINDOW_MS = 24 * 3_600_000L
     private const val MIN_GAP_MS = 5 * 60_000L
 
-    /** Adds a reading unless it repeats a recent one, and drops anything older than a day or from the future. */
     fun add(samples: List<BatterySample>, next: BatterySample): List<BatterySample> {
         val kept = samples.filter { it.time > next.time - WINDOW_MS && it.time <= next.time }
         val last = kept.lastOrNull() ?: return listOf(next)
@@ -54,7 +52,6 @@ object BatterySamples {
     }.sortedBy { it.time }
 }
 
-/** Readings taken while Glance is on screen. There is no background collection, so gaps are expected. */
 class BatteryHistory(context: Context, private val io: Executor) {
     private val prefs by lazy { context.getSharedPreferences("battery", Context.MODE_PRIVATE) }
     private var loaded = false

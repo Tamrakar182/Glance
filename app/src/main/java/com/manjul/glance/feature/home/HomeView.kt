@@ -21,7 +21,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** Clock and date at the top, favourite applications as plain type at the bottom, nothing in between. */
 class HomeView(context: Context, private val type: Type, private val actions: Actions) : CanvasSurface(context) {
     interface Actions {
         fun openAlarms()
@@ -88,14 +87,12 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         update()
     }
 
-    /** An expense still waiting for the user, so it cannot be forgotten on another page. */
     fun setPendingExpense(text: String?) {
         if (expense == text) return
         expense = text
         update()
     }
 
-    /** A question after paying. An expense already begun takes its place. */
     fun setExpenseOffer(offered: Boolean) {
         if (offersExpense == offered) return
         offersExpense = offered
@@ -114,7 +111,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         update()
     }
 
-    /** Several changes at once, such as when coming back to Home, need only one layout. */
     fun batch(changes: () -> Unit) {
         if (batching) return changes()
         batching = true
@@ -131,7 +127,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         if (!batching) relayout()
     }
 
-    /** Lays out again only if the clock would show something else. */
     fun updateTime() {
         if (timeShown != timeNow()) update()
     }
@@ -148,7 +143,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         var y = insets.top + dp(40)
         columnLeft = insets.left + dp(MARGIN_DP)
         columnWidth = width - insets.left - insets.right - dp(MARGIN_DP) * 2
-        // On wide, short screens the favourites get their own column beside the clock.
         val split = width > height
         if (split) columnWidth = (columnWidth - dp(MARGIN_DP)) / 2
         val top = y
@@ -173,7 +167,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         val text = DateFormat.format(pattern, now).toString()
         val paint = type.paint(CLOCK_SP, 300, palette.primary, tabularDigits = true)
         paint.letterSpacing = -0.04f
-        // Large text sits visibly inside its own side bearing; shrink instead of clipping on narrow or scaled screens.
         val available = columnWidth
         val measured = paint.measureText(text)
         if (measured > available) paint.textSize *= available / measured
@@ -184,7 +177,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
     private fun layoutDate(top: Float): Float {
         val locale = resources.configuration.locales[0] ?: Locale.getDefault()
         if (locale != datePatternLocale) {
-            // Slow to work out, and the same for as long as the language is.
             datePattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
             datePatternLocale = locale
         }
@@ -198,16 +190,13 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
     private fun layoutEvent(event: CalendarEvent, top: Float): Float {
         val paint = type.paint(17f, 550, palette.primary)
         val time = Agenda.countdown(event.begin, System.currentTimeMillis())
-        // The title gives way first, so the time is never cut off.
         val suffix = "  ·  $time"
         val text = paint.fit(event.title, columnWidth - paint.measureText(suffix)) + suffix
         return addLine(text, top + dp(12), paint, Target(ID_EVENT, "${event.title}, $time", onTap = { actions.openEvent(event) }))
     }
 
-    /** Nothing on Home overlaps, so fading it needs no off-screen buffer. */
     override fun hasOverlappingRendering() = false
 
-    /** Grey text is lost on a photograph, so everything is primary over a wallpaper. */
     private val quiet get() = if (config.wallpaper) palette.primary else palette.secondary
 
     private fun layoutFavourites(top: Float) {
@@ -228,7 +217,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
         }
         val paint = type.paint(config.homeTextSp.toFloat(), config.homeWeight, palette.primary)
         val missing = TextPaint(paint).apply { color = palette.muted }
-        // Rows tighten, then text shrinks, so ten favourites still fit at the largest font scale.
         val count = config.favourites.size
         val available = (listBottom - top) / count
         val wanted = maxOf(paint.lineHeight + dp(config.homeSpacingDp), dp(48))
@@ -260,7 +248,6 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
             val width = style.measureText(text)
             val x = alignedX(width)
             lines += Line(text, x, y + (row - style.lineHeight) / 2 - style.ascent(), style, target)
-            // Rows never overlap, so a target is exactly its row and at least 48dp wide.
             target.bounds.set(
                 (x - dp(12)).toInt(), y.toInt(), (x + maxOf(width, dp(48)) + dp(12)).toInt(), (y + row).toInt(),
             )
@@ -308,5 +295,4 @@ class HomeView(context: Context, private val type: Type, private val actions: Ac
     }
 }
 
-/** The default lime accent disappears on a light background, so text falls back to the primary colour there. */
 private fun Int.readableOn(palette: Palette): Int = if (palette.isDark) this else palette.primary

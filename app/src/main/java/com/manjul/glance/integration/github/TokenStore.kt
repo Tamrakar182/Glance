@@ -13,10 +13,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Keeps the GitHub token encrypted with a key that never leaves the Android Keystore.
- * It is not part of exported settings. Keystore calls are slow, so use this off the main thread.
- */
 class TokenStore(context: Context) {
     private val prefs = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
 
@@ -39,7 +35,6 @@ class TokenStore(context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_BYTES))
             String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES))
         } catch (e: GeneralSecurityException) {
-            // Restoring a backup to another phone leaves text this phone's key cannot open.
             Log.w("Glance", "The stored token can't be opened here")
             Diagnostics.problem("token.load", e)
             null

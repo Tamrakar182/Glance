@@ -8,14 +8,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 data class City(val name: String, val region: String, val latitude: String, val longitude: String) {
-    /** Coordinates only, already rounded to about a kilometre. */
     val key: String get() = "$latitude,$longitude"
 }
 
 class DayForecast(val date: LocalDate, val condition: String, val high: Int, val low: Int)
 class Forecast(val temperature: Int, val condition: String, val days: List<DayForecast>)
 
-/** Open-Meteo: no account, no key, and it only ever learns the city the user typed. */
 object Weather {
     fun search(name: String): List<City> =
         parseCities(Http.request("https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=" + URLEncoder.encode(name, "UTF-8")))
@@ -57,7 +55,6 @@ object Weather {
         )
     }
 
-    /** WMO weather codes, as Open-Meteo documents them. */
     private fun condition(code: Int) = when (code) {
         0 -> "Clear"
         1 -> "Mostly clear"

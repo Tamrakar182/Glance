@@ -9,10 +9,6 @@ import org.json.JSONException
 import java.io.IOException
 import java.util.concurrent.Executor
 
-/**
- * One remote document: shown from the cache at once, fetched again when old, and only while somebody is looking.
- * [fetch] runs on the network thread and returns raw text; [parse] throws JSONException if it is unusable.
- */
 class CachedSource<T : Any>(
     private val name: String,
     private val prefs: () -> SharedPreferences,
@@ -31,11 +27,9 @@ class CachedSource<T : Any>(
     var fetchedAt = 0L
         private set
 
-    /** The last attempt failed; [value] may still hold older data. */
     var failed = false
         private set
 
-    /** [newKey] identifies what is wanted, such as a city or a user. Changing it drops the old value. */
     fun refresh(newKey: String, force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (newKey != key) {
@@ -90,7 +84,7 @@ class CachedSource<T : Any>(
     }
 
     private fun publish(from: String, next: T?, time: Long, failed: Boolean, done: Boolean) {
-        if (from != key) return // The city or user changed while this was on its way.
+        if (from != key) return
         if (done) busy = false
         this.failed = failed
         if (next != null) {

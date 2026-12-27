@@ -106,14 +106,12 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private var frameWatcher: Diagnostics.FrameWatcher? = null
     private var homeSeen = false
 
-    /** A page inside settings. Going back leads to [parent], or to the list of pages. */
     private class Page(val title: String, val parent: Page?, val settings: () -> List<Setting>)
 
     private var page: Page? = null
     private var pendingReport = ""
     private var setToast: Toast? = null
 
-    /** Delivered only while the screen is on, so the clock costs nothing otherwise. */
     private val clockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = onMinute()
     }
@@ -124,8 +122,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Diagnostics.activityCreated()
-        // Must happen before the surface exists: the renderer keeps the opacity it was created with, and an opaque
-        // one never clears old frames behind the wallpaper. Solid backgrounds are painted by the workspace instead.
         window.setFormat(PixelFormat.TRANSLUCENT)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         home = HomeView(this, app.type, this)
@@ -194,7 +190,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         home.updateTime()
     }
 
-    /** The repository is not even created until calendar events are switched on. */
     private fun updateCalendar() {
         val config = app.config.current
         if (started && config.calendarEnabled) {
@@ -209,10 +204,8 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
-    /** Not isShown: that is still false in onStart, so coming back to the dashboard would show old numbers. */
     private val isDashboardOpen get() = dashboard.visibility == View.VISIBLE
 
-    /** Reads only what the visible sections need. Hidden sections never touch their data source. */
     private fun refreshDashboard() {
         val sections = app.config.current.sections
         if (Section.SCREEN_TIME in sections && !usesWellbeing()) app.screenTime.refresh()
@@ -227,7 +220,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun renderDashboard() {
         val config = app.config.current
-        // Nothing here is worth creating repositories for until the page is on screen.
         if (!isDashboardOpen) return
         val sections = config.sections
         val wellbeing = Section.SCREEN_TIME in sections && usesWellbeing()
@@ -276,12 +268,10 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun onShown() {
         home.setDefaultLauncher(getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME))
-        // A permission may have changed while a system screen was open.
         if (app.type.isReady && workspace.isSettingsOpen) showSettings()
         frameWatcher?.refreshRateChanged()
     }
 
-    /** HOME pressed while Glance is already in front, or while returning to it from an app. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
@@ -312,7 +302,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         started = false
         Diagnostics.activityStopped()
         updateCalendar()
-        // Coming back should land on Home, not on a stale drawer. Settings stay, as they open system screens.
         sheet.close(animate = false)
         workspace.closeDrawer(animate = false)
         unregisterReceiver(clockReceiver)
@@ -365,7 +354,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         showSettings()
     }
 
-    /** Ahead of the wheel, but never ahead of Home. Icons already in memory cost nothing. */
     private fun loadIcons() {
         val config = app.config.current
         app.apps.icons.load(config.wheel.mapNotNull(WheelAction::appKey) + config.sets.flatMap { it.apps })
@@ -381,7 +369,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         settings.show(if (workspace.isCustomizing) SettingsView.CUSTOMIZE else SettingsView.ROOT, items, palette, config.haptics)
     }
 
-    /** The backdrop sits behind every surface, so Home itself draws only text. */
     private fun applyBackground(config: GlanceConfig) {
         val alpha = if (config.wallpaper) config.wallpaperDim * 255 / 100 else 255
         workspace.setBackdrop((palette.background and 0x00FFFFFF) or (alpha shl 24))
@@ -419,7 +406,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
-    @Suppress("DEPRECATION") // System UI flags are the only option on API 29.
+    @Suppress("DEPRECATION")
     private fun applySystemBars(config: GlanceConfig, palette: Palette) {
         if (Build.VERSION.SDK_INT >= 30) {
             val controller = window.insetsController ?: return
@@ -442,8 +429,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
-    // Home actions
-
     override fun openAlarms() = open(Intent(AlarmClock.ACTION_SHOW_ALARMS), "No clock app found")
 
     override fun openCalendar() {
@@ -460,7 +445,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end),
     )
 
-    /** Google Calendar if it is installed, otherwise whatever handles calendars here. */
     private fun openInCalendar(intent: Intent) {
         try {
             startActivity(Intent(intent).setPackage(GOOGLE_CALENDAR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -470,8 +454,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     }
 
     override fun openDashboard() = workspace.openDashboard()
-
-    // Pocket
 
     private fun renderPocket() {
         if (!app.type.isReady) return
@@ -490,7 +472,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     }
 
     private fun renderOffer() {
-        // An expense already begun answers the question.
         if (!app.draft.draft.isEmpty) app.draft.dropOffer()
         home.setExpenseOffer(app.draft.hasOffer(System.currentTimeMillis()))
     }
@@ -500,7 +481,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     override fun acceptExpenseOffer() {
         val paidWith = app.draft.offeredApp?.let { app.apps.index?.get(it) }
         dismissExpenseOffer()
-        // Without a match the account chosen last time stays.
         val accounts = app.config.current.accounts
         val account = paidWith?.let { Accounts.matching(it.label, accounts) ?: Accounts.matching(it.systemLabel, accounts) }
         if (account != null) app.draft.update { it.copy(account = account) }
@@ -541,7 +521,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
-    /** Marked before Cashew opens, so a second tap or a restart can never send the same expense twice. */
     private fun handOver() {
         val draft = app.draft.draft
         if (draft.handedOver) return
@@ -654,7 +633,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             return
         }
         edit { it.copy(calendarEnabled = false) }
-        // After two refusals Android stops showing its dialog; only the system settings can undo that.
         if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)) {
             sheet.showMenu(palette, "Calendar access is off for Glance", listOf(
                 SheetItem("Open permission settings") { openOwnAppInfo() },
@@ -682,7 +660,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         ))
     }
 
-    /** Android asks once whether Glance may add the widget that holds the numbers. */
     private fun connectWellbeing() {
         edit { it.copy(screenTimeInGlance = false) }
         if (!app.wellbeing.hasWidget) return openWellbeing()
@@ -701,7 +678,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                 try {
                     startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.fromParts("package", packageName, null)))
                 } catch (_: ActivityNotFoundException) {
-                    // Older versions only have the full list.
                     open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), "Usage access isn't available on this phone")
                 }
             },
@@ -887,7 +863,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private fun replaceFavourite(key: AppKey) {
         drawer.pick("Replace ${nameOf(key)} with") { chosen ->
             app.config.update { old ->
-                // Choosing an app that is already on Home swaps the two.
                 old.copy(favourites = old.favourites.map {
                     when (it) {
                         key -> chosen.key
@@ -904,7 +879,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     override fun chooseDefaultLauncher() {
         val roles = getSystemService(RoleManager::class.java)
         if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
-            @Suppress("DEPRECATION") // The result is read in onResume.
+            @Suppress("DEPRECATION")
             startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), 0)
         } else {
             open(Intent(Settings.ACTION_HOME_SETTINGS), "Launcher settings aren't available")
@@ -924,8 +899,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     override fun openWheel() =
         workspace.openWheel(app.config.current, palette, workspace.width / 2f, workspace.height / 2f, held = false)
-
-    // Action wheel
 
     override fun onSwapped(setId: Int?, a: Int, b: Int) = edit { it.withSwapped(setId, a, b) }
 
@@ -957,7 +930,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun openCalculator() {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR)
-        // Android skips activities without CATEGORY_DEFAULT unless they are named.
         if (packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) == null) {
             packageManager.queryIntentActivities(intent, 0).firstOrNull()?.activityInfo?.let { intent.setClassName(it.packageName, it.name) }
         }
@@ -986,8 +958,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             BuiltIn.SETTINGS -> openSettings()
         }
     }
-
-    // Notes
 
     private fun notesPackage(): String = app.config.current.notesApp?.packageName ?: GOOGLE_KEEP
 
@@ -1031,13 +1001,11 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         SheetItem("Send to ${notesEntry()?.label ?: "an app"}") { shareNote(note.text) },
         SheetItem("Copy") {
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Note", note.text))
-            // Android 13 and later show their own confirmation.
             if (Build.VERSION.SDK_INT < 33) toast("Copied")
         },
         SheetItem("Delete", destructive = true) { app.notes.delete(note.id) },
     ))
 
-    /** Hands the text over. The receiving app decides whether it is kept, so nothing here says "saved". */
     private fun shareNote(text: String) {
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         if (notesEntry() != null) {
@@ -1045,7 +1013,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                 startActivity(Intent(share).setPackage(notesPackage()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return
             } catch (_: ActivityNotFoundException) {
-                // The chosen app takes no shared text; let the user pick one that does.
             }
         }
         open(Intent.createChooser(share, "Send note to"), "No app accepts notes")
@@ -1073,7 +1040,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         else chooseWheelAction(slot)
     }
 
-    /** A [slot] just past the last one adds a direction. */
     private fun chooseWheelAction(slot: Int) {
         fun set(action: WheelAction) = edit { it.withWheelAction(slot, action) }
         val config = app.config.current
@@ -1114,8 +1080,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         ))
     }
 
-    // Sets of apps
-
     private fun newSet(onCreated: (Int) -> Unit) {
         if (app.config.current.sets.size >= AppSet.MAX_SETS) return toast("Glance holds ${AppSet.MAX_SETS} sets. Delete one first.")
         sheet.showInput(palette, "Name, such as Payments", "", save = { name ->
@@ -1130,7 +1094,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun changeSet(id: Int, change: (AppSet) -> AppSet) = edit { it.changeSet(id, change) }
 
-    /** The app list stays open, so a whole set is chosen in one go. Choosing an app again takes it out. */
     private fun addToSet(id: Int) {
         if (workspace.isSettingsOpen) workspace.closeSettings()
         askForSetApps(id)
@@ -1148,7 +1111,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                 return@pick
             }
             changeSet(id) { it.copy(apps = if (chosen) it.apps - entry.key else it.apps + entry.key) }
-            // Replaced, not queued: several apps are chosen in a row.
             setToast?.cancel()
             setToast = Toast.makeText(this, "${entry.label} ${if (chosen) "removed" else "added"}", Toast.LENGTH_SHORT).also { it.show() }
             drawer.clearQuery()
@@ -1219,9 +1181,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         ))
     }
 
-    // Settings
-
-    /** The first page. Everything else is one tap further, on a page of its own. */
     private fun settingsList(): List<Setting> = listOf(
         settingsPage("Appearance", ::appearanceSettings),
         settingsPage("Home", ::homeSettings),
@@ -1236,7 +1195,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         settingsPage("About") { aboutSettings() },
     )
 
-    /** Pages read the configuration each time they are shown, so they follow every change. */
     private fun settingsPage(title: String, content: (GlanceConfig) -> List<Setting>) = Setting.Choice(title, "") {
         showPage(Page(title, null) { content(app.config.current) })
     }
@@ -1415,7 +1373,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             null
         }
         runOnUiThread {
-            // The user may have left while the file was being read.
             if (page !== list) return@runOnUiThread
             if (paragraphs == null) toast("The licence couldn't be read")
             else showPage(Page("Licence", list) { listOf(Setting.Heading(credit.name)) + paragraphs.map(Setting::Paragraph) })
@@ -1425,7 +1382,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private fun openWeb(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser found")
 
     private fun diagnosticsSettings(log: DiagnosticLog): List<Setting> = buildList {
-        // Older builds are in the full report.
         val totals = log.builds().firstOrNull()?.let(log::totals) ?: DayTotals()
         add(Setting.Heading("Last ${DiagnosticLog.KEEP_DAYS} days"))
         for ((kind, found) in log.incidents.groupBy { it.kind }) add(Setting.Info(kind.replaceFirstChar(Char::uppercase), "${found.size}"))
@@ -1436,7 +1392,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         totals.work[DiagnosticReport.RETURN]?.let {
             add(Setting.Info("Return to Home", "%.0f ms, worst %.0f".format(it.percentile(50), it.worst)))
         }
-        // A share of a handful of frames says nothing; the full report still lists them.
         val measured = totals.frames.filterValues { it.timing.count >= MIN_FRAMES }
         if (measured.isNotEmpty()) add(Setting.Heading("Slow frames"))
         for ((name, frames) in measured.entries.sortedByDescending { DiagnosticReport.slowShare(it.value) }) {
@@ -1470,7 +1425,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
 
     private fun allowed(granted: Boolean) = if (granted) "Allowed" else "Not allowed"
 
-    /** Debug builds only, reached by holding the version in settings. */
     private fun showDeveloperMenu(): Unit = sheet.showMenu(palette, "Developer", Inspector.toggles.map { toggle ->
         SheetItem("${if (toggle.on) "Hide" else "Show"} ${toggle.label}") {
             toggle.on = !toggle.on
@@ -1553,11 +1507,10 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     )
 
     private fun importSettings() = openForResult(
-        // Many file managers label .json files as plain or unknown data.
         Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_IMPORT,
     )
 
-    @Suppress("DEPRECATION") // The result API that replaced it lives in AndroidX.
+    @Suppress("DEPRECATION")
     private fun openForResult(intent: Intent, request: Int) = try {
         startActivityForResult(intent, request)
     } catch (_: ActivityNotFoundException) {
@@ -1581,7 +1534,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         app.io.execute {
             val saved = try {
                 contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null
-            } catch (e: Exception) { // Document providers throw anything from IOException to SecurityException.
+            } catch (e: Exception) {
                 Log.w("Glance", "Export failed", e)
                 Diagnostics.problem("file.write", e)
                 false
@@ -1614,7 +1567,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         }
     }
 
-    /** InputStream.readNBytes needs API 33. */
     private fun InputStream.readNBytesCompat(limit: Int): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -1651,7 +1603,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private companion object {
         const val REQUEST_EXPORT = 1
 
-        /** WCAG AA for normal text. */
         const val MIN_CONTRAST = 4.5
         const val REQUEST_IMPORT = 2
         const val REQUEST_CALENDAR = 3
@@ -1659,7 +1610,6 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         const val REQUEST_WIDGET = 5
         const val MIN_FRAMES = 30
 
-        /** Android limits what one app can hand to another in a message. */
         const val MAX_SHARED_REPORT = 100_000
         const val GOOGLE_KEEP = "com.google.android.keep"
         val WHEEL_DIRECTIONS = listOf("Up", "Up right", "Right", "Down right", "Down", "Down left", "Left", "Up left")

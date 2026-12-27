@@ -8,15 +8,10 @@ enum class UsageKind { RESUMED, LEFT, SCREEN_OFF }
 
 class UsageEvent(val kind: UsageKind, val packageName: String, val activity: String, val time: Long)
 
-/** Milliseconds in front per package on one local day. */
 class DayUsage(val date: LocalDate, val perApp: Map<String, Long>) {
     val total: Long = perApp.values.sum()
 }
 
-/**
- * Screen time is the time an app's activity was the most recently resumed one while the screen was on.
- * Only one app counts at a time, so the total can never exceed real time. Home screens are left out.
- */
 object ScreenTime {
     fun compute(events: Iterable<UsageEvent>, days: List<LocalDate>, zone: ZoneId, now: Long, ignored: Set<String>): List<DayUsage> {
         val totals = days.associateWith { HashMap<String, Long>() }

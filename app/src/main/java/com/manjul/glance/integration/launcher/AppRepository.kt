@@ -27,7 +27,6 @@ import java.util.concurrent.Executor
 
 class AppShortcut(val packageName: String, val id: String, val user: UserHandle, val label: String)
 
-/** Installed launchable applications across profiles, kept current through LauncherApps callbacks. */
 class AppRepository(private val context: Context, private val config: ConfigStore, private val io: Executor) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val users = context.getSystemService(UserManager::class.java)
@@ -43,11 +42,9 @@ class AppRepository(private val context: Context, private val config: ConfigStor
     private val readChanged = Runnable(::loadChanged)
     private var locales = context.resources.configuration.locales
 
-    /** Null until the first list, cached or fresh, is ready. */
     var index: AppIndex? = null
         private set
 
-    /** Recently launched, newest first. */
     var recent: List<AppKey> = emptyList()
         private set
 
@@ -79,14 +76,12 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         listeners -= listener
     }
 
-    /** App names follow the language. Other changes to the configuration, such as rotation, leave them alone. */
     fun onLocales(next: LocaleList) {
         if (next == locales) return
         locales = next
         loadAll("language")
     }
 
-    /** Several changes often come at once, so they are read together. */
     private fun reload(packageName: String, user: UserHandle) {
         icons.forget(packageName)
         changed += packageName to user
@@ -113,7 +108,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         )
     }
 
-    /** False for apps that ship with the system, which Android can only disable. */
     fun canUninstall(key: AppKey): Boolean {
         val user = users.getUserForSerialNumber(key.userSerial) ?: return false
         return try {
@@ -123,7 +117,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         }
     }
 
-    /** Shortcuts an app publishes. Android only shares these with the default launcher. */
     fun shortcuts(key: AppKey): List<AppShortcut> {
         val user = users.getUserForSerialNumber(key.userSerial) ?: return emptyList()
         return try {
@@ -190,7 +183,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         }
     }
 
-    /** Developer tool: forgets stored labels and recents, then reads everything again. */
     fun clearCache() {
         recent = emptyList()
         labels = emptyMap()
@@ -198,7 +190,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         loadAll("developer")
     }
 
-    /** Developer tool: pads the list in memory to test long lists. The next change to an app or a new start removes it. */
     fun padForTesting(count: Int) {
         val padded = LinkedHashMap(labels)
         for (i in 0 until count) {
@@ -208,17 +199,14 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         publish(padded)
     }
 
-    /** Reads every app. Only needed at the start and when all names or profiles may have changed. */
     private fun loadAll(reason: String) = io.execute {
         val found = LinkedHashMap<AppKey, String>()
         Diagnostics.time("apps.load.$reason") {
-            // A locked or removed profile must not empty the rest of the list.
             for (user in launcherApps.profiles) read(null, user)?.let(found::putAll)
         }
         if (found.isNotEmpty()) main.post { publishAndStore(found) }
     }
 
-    /** One app was installed, updated or changed; reading all the others again would tell nothing new. */
     private fun loadChanged() {
         val batch = changed.toList()
         changed.clear()
@@ -238,7 +226,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         }
     }
 
-    /** The launchable activities of one package, or of all. Null if the profile cannot be read now. */
     private fun read(packageName: String?, user: UserHandle): Map<AppKey, String>? {
         val serial = users.getSerialNumberForUser(user)
         val activities = try {
@@ -278,7 +265,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
         rebuild()
     }
 
-    /** Collation of a large list is slow enough to keep off the main thread; stale results are dropped. */
     private fun rebuild() {
         val request = ++generation
         val labels = labels
@@ -304,7 +290,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
     }.toMap()
 
     private inner class Changes : LauncherApps.Callback() {
-        /** Sent for real removals only, never while an app is being updated. */
         override fun onPackageRemoved(packageName: String, user: UserHandle) {
             val serial = users.getSerialNumberForUser(user)
             config.update { old ->
@@ -329,7 +314,6 @@ class AppRepository(private val context: Context, private val config: ConfigStor
     }
 
     companion object {
-        /** Stands for Glance's own settings in search. Real package names contain a dot. */
         val SETTINGS = AppKey("glance", "settings", 0)
         private const val KEY_LABELS = "labels"
         private const val KEY_RECENT = "recent"

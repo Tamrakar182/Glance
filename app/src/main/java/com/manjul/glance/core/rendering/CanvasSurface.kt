@@ -22,7 +22,6 @@ import com.manjul.glance.core.debug.Inspector
 import com.manjul.glance.core.diagnostics.Diagnostics
 import kotlin.math.hypot
 
-/** Something on a [CanvasSurface] that can be touched, focused and read aloud. */
 class Target(
     val id: Int,
     val label: String,
@@ -30,14 +29,9 @@ class Target(
     val onLongPress: (() -> Unit)? = null,
     val onTap: (() -> Unit)? = null,
 ) {
-    /** In content coordinates: view coordinates plus the scroll offset of the surface. */
     val bounds = Rect()
 }
 
-/**
- * A view that draws its whole interface on a Canvas. Subclasses fill [targets] in [layoutContent], which runs only
- * when size, insets or content change; [drawContent] then draws from what layout prepared.
- */
 abstract class CanvasSurface(context: Context) : View(context) {
     protected val density = resources.displayMetrics.density
     protected val targets = ArrayList<Target>()
@@ -47,7 +41,6 @@ abstract class CanvasSurface(context: Context) : View(context) {
     var hapticsEnabled = true
     var longPressMs = ViewConfiguration.getLongPressTimeout()
 
-    /** How far the content is scrolled; target bounds are in content coordinates. */
     protected open val contentOffset: Float get() = 0f
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -71,7 +64,6 @@ abstract class CanvasSurface(context: Context) : View(context) {
 
     protected abstract val surfaceTitle: String
 
-    /** Fixed name for measurements. Not the title, which can quote a note. */
     protected open val workName: String get() = "layout.sheet"
     protected abstract val focusColor: Int
     protected abstract fun layoutContent()
@@ -103,7 +95,6 @@ abstract class CanvasSurface(context: Context) : View(context) {
         }
     }
 
-    /** Grows a target to at least 48dp in both directions around its drawn content. */
     protected fun Target.place(left: Float, top: Float, right: Float, bottom: Float): Target {
         val growX = maxOf(0f, (dp(MIN_TARGET_DP) - (right - left)) / 2)
         val growY = maxOf(0f, (dp(MIN_TARGET_DP) - (bottom - top)) / 2)
@@ -155,12 +146,10 @@ abstract class CanvasSurface(context: Context) : View(context) {
     private fun isOnScreen(target: Target) =
         target.bounds.bottom > contentOffset && target.bounds.top < contentOffset + height
 
-    /** Lets scrolling surfaces bring a keyboard-focused target into view. */
     protected open fun reveal(target: Target) = Unit
 
     protected open fun initHostNode(info: AccessibilityNodeInfo) = Unit
 
-    /** Named alternatives to gestures, offered in TalkBack's actions menu for the whole surface. */
     protected open val hostActions: List<Pair<String, () -> Unit>> get() = emptyList()
 
     protected fun tick(constant: Int) {
@@ -197,7 +186,6 @@ abstract class CanvasSurface(context: Context) : View(context) {
         }
     }
 
-    /** Forgets the current touch, for when a parent takes it over without intercepting. */
     fun cancelTouch() = cancelPress()
 
     protected fun cancelPress() {
@@ -234,8 +222,6 @@ abstract class CanvasSurface(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    // Keyboard
-
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> moveKeyFocus(1)
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> moveKeyFocus(-1)
@@ -256,8 +242,6 @@ abstract class CanvasSurface(context: Context) : View(context) {
         return true
     }
 
-    // TalkBack
-
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = nodes
 
     override fun dispatchHoverEvent(event: MotionEvent): Boolean {
@@ -274,7 +258,7 @@ abstract class CanvasSurface(context: Context) : View(context) {
 
     private fun sendFor(id: Int, type: Int) {
         if (!a11y.isEnabled) return
-        @Suppress("DEPRECATION") // The replacement constructor needs API 30.
+        @Suppress("DEPRECATION")
         val event = AccessibilityEvent.obtain(type)
         event.packageName = context.packageName
         event.className = "android.widget.Button"
@@ -287,7 +271,7 @@ abstract class CanvasSurface(context: Context) : View(context) {
         private val location = IntArray(2)
         private val screen = Rect()
 
-        @Suppress("DEPRECATION") // obtain() is required below API 30 and harmless above it.
+        @Suppress("DEPRECATION")
         override fun createAccessibilityNodeInfo(id: Int): AccessibilityNodeInfo? {
             if (id == HOST_VIEW_ID) {
                 val info = AccessibilityNodeInfo.obtain(this@CanvasSurface)
@@ -354,7 +338,7 @@ abstract class CanvasSurface(context: Context) : View(context) {
 
     private companion object {
         const val NO_ID_FOCUSED = -2
-        const val FIRST_HOST_ACTION = 0x01000001 // Above the range Android reserves for its own actions.
+        const val FIRST_HOST_ACTION = 0x01000001
         const val MIN_TARGET_DP = 48
     }
 }

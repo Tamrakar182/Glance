@@ -34,13 +34,11 @@ import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 
-/** What the dashboard shows. Null parts are switched off or not loaded yet. */
 class DashboardState(
     val config: GlanceConfig,
     val agenda: Agenda?,
     val calendarPermitted: Boolean,
     val notes: List<Note>,
-    /** Screen time is left to Digital Wellbeing. */
     val usesWellbeing: Boolean,
     val wellbeingConnected: Boolean,
     val wellbeing: WellbeingReading?,
@@ -53,7 +51,6 @@ class DashboardState(
     val github: CachedSource<GitHubState>?,
 )
 
-/** The left page: one column of type, read top to bottom like a front page. */
 class DashboardView(context: Context, private val type: Type, private val actions: Actions) : ScrollSurface(context) {
     interface Actions {
         fun openEvent(event: CalendarEvent)
@@ -110,7 +107,6 @@ class DashboardView(context: Context, private val type: Type, private val action
         this.palette = palette
         hapticsEnabled = state.config.haptics
         longPressMs = state.config.longPressMs
-        // Off screen, layout can wait until the page is about to be seen.
         if (isShown) relayout() else stale = true
     }
 
@@ -151,7 +147,6 @@ class DashboardView(context: Context, private val type: Type, private val action
 
         val calendarOn = state.config.calendarEnabled && state.calendarPermitted
         for (section in state.config.sections) {
-            // One invitation to connect the calendar is enough.
             if (section == Section.TOMORROW && !calendarOn && Section.TODAY in state.config.sections) continue
             val open = section !in state.config.collapsedSections
             y = header(section, open, y)
@@ -284,7 +279,6 @@ class DashboardView(context: Context, private val type: Type, private val action
         for (sample in samples) {
             val x = right - (right - left) * (end - sample.time) / BatterySamples.WINDOW_MS
             val at = batteryBottom - (batteryBottom - batteryTop) * sample.percent / 100f
-            // A long silence means nothing was recorded, so the line breaks instead of guessing.
             if (previous == 0L || sample.time - previous > GAP_MS) batteryLine.moveTo(x, at) else batteryLine.lineTo(x, at)
             previous = sample.time
         }
@@ -313,7 +307,6 @@ class DashboardView(context: Context, private val type: Type, private val action
             texts += Text(range, right - rangeWidth, baseline, detail, null)
             y += body.lineHeight + dp(12)
         }
-        // Its licence asks for a link next to the data, not only a name.
         return action("Weather data by Open-Meteo.com${age(source)}", y, detail, nextId++, actions::openWeatherSource)
     }
 
@@ -337,7 +330,6 @@ class DashboardView(context: Context, private val type: Type, private val action
         val columns = ((right - left + gap) / (dp(12) + gap)).toInt()
         val cell = (right - left + gap) / columns - gap
         val last = github.contributions.last().date
-        // Weeks start on Sunday, as they do on GitHub.
         val lastSunday = last.minusDays((last.dayOfWeek.value % 7).toLong())
         val first = lastSunday.minusWeeks(columns - 1L)
         val shown = github.contributions.filter { it.date >= first }
@@ -358,11 +350,8 @@ class DashboardView(context: Context, private val type: Type, private val action
         return text(label, bottom + dp(4), detail, null) + dp(8)
     }
 
-    /** Says so when what is shown is old, which happens offline. */
     private fun age(source: CachedSource<*>): String =
         if (source.failed) "  ·  ${DateUtils.getRelativeTimeSpanString(source.fetchedAt)}" else ""
-
-    // Building blocks
 
     private fun header(section: Section, open: Boolean, top: Float): Float {
         val y = top + dp(36)

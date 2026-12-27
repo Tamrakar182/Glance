@@ -1,6 +1,5 @@
 package com.manjul.glance.feature.pocket
 
-/** Finds the account an app pays from by its name. Whole words only, so Cashew is never taken for Cash. */
 object Accounts {
     private val SEPARATORS = Regex("""[^\p{L}\p{M}\p{N}]+""")
 

@@ -12,7 +12,6 @@ import android.widget.EditText
 import com.manjul.glance.core.theme.Palette
 import com.manjul.glance.core.typography.Type
 
-/** A native single-line field, so the keyboard, cursor, selection and TalkBack behave as users expect. */
 @SuppressLint("ViewConstructor", "AppCompatCustomView")
 class TextInput(
     context: Context,
@@ -28,7 +27,6 @@ class TextInput(
         isSingleLine = true
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        // Launcher typing should not teach the keyboard or cover the screen in landscape.
         imeOptions = imeAction or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         setPadding(0, 0, 0, 0)
         includeFontPadding = false

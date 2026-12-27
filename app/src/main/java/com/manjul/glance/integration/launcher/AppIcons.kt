@@ -17,17 +17,14 @@ import android.os.UserManager
 import com.manjul.glance.core.diagnostics.Diagnostics
 import java.util.concurrent.Executor
 
-/** Round app icons for the wheel, read on [io] and kept in memory. Main thread only, apart from that reading. */
 class AppIcons(context: Context, private val io: Executor) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val users = context.getSystemService(UserManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val size = (SIZE_DP * context.resources.displayMetrics.density).toInt()
-    /** Null for an app whose icon cannot be read. */
     private val icons = HashMap<AppKey, Bitmap?>()
     private val pending = HashSet<AppKey>()
 
-    /** Told when icons that were missing have arrived. */
     var onLoaded: (() -> Unit)? = null
 
     operator fun get(key: AppKey): Bitmap? = icons[key]
@@ -49,7 +46,6 @@ class AppIcons(context: Context, private val io: Executor) {
         }
     }
 
-    /** An update can bring a new icon. */
     fun forget(packageName: String) {
         icons.keys.removeAll { it.packageName == packageName }
     }
@@ -60,7 +56,6 @@ class AppIcons(context: Context, private val io: Executor) {
             val intent = Intent().setComponent(ComponentName(key.packageName, key.className))
             launcherApps.resolveActivity(intent, user)?.getIcon(0)?.let(::draw)
         } catch (e: RuntimeException) {
-            // Icons are made by other apps, so drawing one can fail in any way.
             Diagnostics.problem("icons.load", e)
             null
         }
@@ -70,7 +65,6 @@ class AppIcons(context: Context, private val io: Executor) {
         val square = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(square)
         if (icon !is AdaptiveIconDrawable) {
-            // Older icons bring their own shape.
             icon.setBounds(0, 0, size, size)
             icon.draw(canvas)
             return square

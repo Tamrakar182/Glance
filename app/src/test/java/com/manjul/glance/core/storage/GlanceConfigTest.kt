@@ -90,7 +90,6 @@ class GlanceConfigTest {
     @Test fun aSetIconIsALineIconOrOneSymbol() {
         assertEquals("🚕", SetIcon.symbol(" 🚕 taxi"))
         assertEquals("", SetIcon.symbol("  "))
-        // Typing the name of a line icon must not select it.
         for (icon in SetIcon.entries) assertNull(SetIcon.of(SetIcon.symbol(icon.name)))
     }
 

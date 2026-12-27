@@ -20,7 +20,6 @@ import org.junit.runner.RunWith
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Real preferences and a real keystore, kept in separate files so nobody's settings are touched. */
 @RunWith(AndroidJUnit4::class)
 class StorageTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -35,7 +34,6 @@ class StorageTest {
         for (name in listOf("config", "notes", "pocket", "secrets")) instrumentation.targetContext.deleteSharedPreferences("test_$name")
     }
 
-    /** Creates a store as a new process would, runs [use] on the main thread, and waits for its writes. */
     private fun <S, T> session(create: (java.util.concurrent.Executor) -> S, use: (S) -> T): T {
         val io = Executors.newSingleThreadExecutor()
         var store: S? = null

@@ -11,7 +11,6 @@ class Activity(val summary: String, val repository: String, val time: Long)
 class Contribution(val date: LocalDate, val count: Int)
 class GitHubState(val activity: List<Activity>, val contributions: List<Contribution>, val total: Int)
 
-/** Public activity needs no account. The contribution calendar is only offered to signed-in callers, so it needs a token. */
 object GitHub {
     private val USER = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 

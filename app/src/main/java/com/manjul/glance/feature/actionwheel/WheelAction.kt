@@ -17,10 +17,8 @@ enum class BuiltIn(val label: String) {
     SETTINGS("Settings"),
 }
 
-/** What one direction of the wheel does. Encoded as text so it can be stored and exported. */
 sealed interface WheelAction {
     val label: String
-    /** The app whose icon stands for this, if any. */
     val appKey: AppKey? get() = null
     fun encode(): String
 
@@ -39,14 +37,12 @@ sealed interface WheelAction {
         override fun encode() = "shortcut:${key.encode()}|${id.length}|$id$label"
     }
 
-    /** Refers to a set in the configuration, which also knows its current name. */
     data class OpenSet(val id: Int) : WheelAction {
         override val label get() = "Set of apps"
         override fun encode() = "set:$id"
     }
 
     companion object {
-        /** More than this and directions get too narrow to hit without looking. */
         const val MAX = 8
 
         val DEFAULTS: List<WheelAction> = listOf(
@@ -62,7 +58,6 @@ sealed interface WheelAction {
                 "shortcut" -> {
                     val key = AppKey.parse(body.substringBefore('|')) ?: return null
                     val rest = body.substringAfter('|', "")
-                    // Shortcut ids are chosen by apps and may contain anything, hence the length prefix.
                     val length = rest.substringBefore('|').toIntOrNull() ?: return null
                     val tail = rest.substringAfter('|', "")
                     if (length !in 1..tail.length) null else Shortcut(key, tail.substring(0, length), tail.substring(length))

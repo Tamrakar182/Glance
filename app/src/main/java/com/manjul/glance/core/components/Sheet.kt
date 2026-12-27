@@ -19,10 +19,8 @@ import com.manjul.glance.core.typography.Type
 import com.manjul.glance.core.typography.fit
 import com.manjul.glance.core.typography.lineHeight
 
-/** The optional [glyph] is a line drawing on a 24 by 24 grid. */
 class SheetItem(val label: String, val destructive: Boolean = false, val glyph: Path? = null, val action: () -> Unit)
 
-/** A titled list of actions rising from the bottom edge, optionally with one text field above them. */
 @SuppressLint("ViewConstructor")
 class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
     private class Row(val text: String, val baseline: Float, val paint: TextPaint, val target: Target, val glyph: Path?)
@@ -174,7 +172,6 @@ class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
             val danger = type.paint(22f, 500, palette.error)
             val natural = maxOf(normal.lineHeight + dp(18), dp(48))
             val fixed = dp(24) + titlePaint.lineHeight + dp(12) + (if (field != null) dp(64) else 0f) + dp(16)
-            // Long shortcut lists compress rather than running off a short screen.
             val row = if (items.isEmpty()) natural
             else minOf(natural, (height - insets.top - insets.bottom - fixed) / items.size)
             panelTop = height - insets.bottom - fixed - row * items.size
@@ -214,7 +211,6 @@ class Sheet(context: Context, private val type: Type) : ViewGroup(context) {
             canvas.save()
             canvas.translate(0f, slide())
             fill.color = palette.surface
-            // Extends below the edge so spring overshoot never shows a gap.
             canvas.drawRect(0f, panelTop, width.toFloat(), height * 2f, fill)
             val left = insets.left + dp(28)
             canvas.drawText(titleText, left, titleBaseline, titlePaint)

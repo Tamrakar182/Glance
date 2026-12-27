@@ -9,12 +9,10 @@ import android.os.Looper
 import android.util.Log
 import com.manjul.glance.core.diagnostics.Diagnostics
 
-/** Toggles the torch without the camera permission, whoever switched it on. */
 class Flashlight(context: Context) {
     private val cameras = context.getSystemService(CameraManager::class.java)
     private val main = Handler(Looper.getMainLooper())
 
-    /** [failed] runs if this device has no usable flash. */
     fun toggle(failed: () -> Unit) {
         val id = try {
             cameras.cameraIdList.firstOrNull {
@@ -29,7 +27,6 @@ class Flashlight(context: Context) {
             failed()
             return
         }
-        // Registering reports the current state at once, which is the only way to ask for it.
         cameras.registerTorchCallback(object : CameraManager.TorchCallback() {
             override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
                 if (cameraId != id) return

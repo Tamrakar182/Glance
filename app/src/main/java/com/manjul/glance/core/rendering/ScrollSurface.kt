@@ -14,7 +14,6 @@ import com.manjul.glance.core.animation.FrameLoop
 import com.manjul.glance.core.animation.Spring
 import kotlin.math.abs
 
-/** A [CanvasSurface] taller than the screen. Subclasses set [contentHeight] during layout and cull while drawing. */
 abstract class ScrollSurface(context: Context) : CanvasSurface(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
@@ -60,20 +59,16 @@ abstract class ScrollSurface(context: Context) : CanvasSurface(context) {
         drawOverlay(canvas)
     }
 
-    /** Keeps scrolled text from colliding with the status bar and with navigation buttons. */
     protected fun drawBars(canvas: Canvas, color: Int) {
         barPaint.color = (color and 0x00FFFFFF) or BAR_ALPHA
         if (offset > 0f && insets.top > 0) canvas.drawRect(0f, 0f, width.toFloat(), insets.top.toFloat(), barPaint)
-        // A gesture handle is thin enough to read around; buttons are not.
         if (insets.bottom >= dp(40)) canvas.drawRect(0f, (height - insets.bottom).toFloat(), width.toFloat(), height.toFloat(), barPaint)
     }
 
-    /** Drawn above the scrolled content, in view coordinates. */
     protected open fun drawOverlay(canvas: Canvas) = Unit
 
     protected abstract fun drawBackdrop(canvas: Canvas)
 
-    /** Draws in content coordinates; anything outside [top]..[bottom] is off screen. */
     protected abstract fun drawScrolled(canvas: Canvas, top: Float, bottom: Float)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -86,7 +81,6 @@ abstract class ScrollSurface(context: Context) : CanvasSurface(context) {
                 dragging = false
                 velocity?.recycle()
                 velocity = VelocityTracker.obtain().also { it.addMovement(event) }
-                // Touching a moving list catches it instead of pressing whatever is underneath.
                 if (!wasMoving) super.onTouchEvent(event)
                 return true
             }
@@ -96,7 +90,6 @@ abstract class ScrollSurface(context: Context) : CanvasSurface(context) {
                     dragging = true
                     lastY = event.y
                     cancelPress()
-                    // The workspace saw this move first and declined it, so the drag stays here.
                     parent?.requestDisallowInterceptTouchEvent(true)
                     onScrollStarted()
                 }

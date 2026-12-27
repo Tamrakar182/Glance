@@ -51,7 +51,7 @@ class AgendaTest {
         assertEquals(1, Agenda(listOf(timed("Reminder", at(day, 0, 0, kathmandu), 0))).on(day, kathmandu).size)
 
     @Test fun daylightSavingDaysKeepTheirLateEvents() {
-        val fallBack = LocalDate.of(2026, 11, 1) // 25 hours long in New York.
+        val fallBack = LocalDate.of(2026, 11, 1)
         val agenda = Agenda(listOf(timed("Late", at(fallBack, 23, 30, newYork), 15)))
         assertEquals(1, agenda.on(fallBack, newYork).size)
         assertTrue(agenda.on(fallBack.plusDays(1), newYork).isEmpty())

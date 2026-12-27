@@ -1,9 +1,7 @@
 package com.manjul.glance.feature.pocket
 
-/** A money amount as typed on the keypad. Text and integer minor units only; never floating point. */
 data class Amount(val typed: String = "") {
 
-    /** Hundredths of the currency unit. */
     val minor: Long
         get() {
             val whole = typed.substringBefore('.').ifEmpty { "0" }.toLong()
@@ -24,13 +22,11 @@ data class Amount(val typed: String = "") {
 
     fun backspace(): Amount = Amount(typed.dropLast(1))
 
-    /** As typed, with separators: lakh grouping for South Asian currencies, thousands otherwise. */
     fun display(currency: String): String {
         val whole = group(typed.substringBefore('.').ifEmpty { "0" }, currency in LAKH_CURRENCIES)
         return if ('.' in typed) whole + "." + typed.substringAfter('.') else whole
     }
 
-    /** Plain decimal for a link: "215" or "215.50". */
     fun decimal(): String {
         val cents = minor % 100
         return if (cents == 0L) "${minor / 100}" else "${minor / 100}.${cents.toString().padStart(2, '0')}"
@@ -41,7 +37,6 @@ data class Amount(val typed: String = "") {
         private val LAKH_CURRENCIES = setOf("NPR", "INR", "PKR", "BDT", "LKR")
         private val VALID = Regex("""\d{1,9}(\.\d{0,2})?|""")
 
-        /** Reads a stored or typed amount; null if it is not one. */
         fun parse(text: String): Amount? = if (VALID.matches(text)) text.fold(Amount()) { a, c -> a.press(c) } else null
 
         private fun group(digits: String, lakh: Boolean): String {

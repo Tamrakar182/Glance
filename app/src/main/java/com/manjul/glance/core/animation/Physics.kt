@@ -6,10 +6,6 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Damped spring solved analytically, so the result does not depend on frame rate.
- * Velocity is in units per second and survives retargeting.
- */
 class Spring(
     private val stiffness: Float = 420f,
     private val dampingRatio: Float = 1f,
@@ -40,7 +36,6 @@ class Spring(
         settleIfAtRest()
     }
 
-    /** Advances by [seconds]; returns true while still moving. */
     fun advance(seconds: Float): Boolean {
         if (!isRunning || seconds <= 0f) return isRunning
         val omega = sqrt(stiffness)
@@ -55,7 +50,6 @@ class Spring(
             velocity = decay * damped * (b * c - offset * s) - dampingRatio * omega * next
             value = target + next
         } else {
-            // Over-damped ratios are treated as critical: the launcher has no use for slower settling.
             val decay = exp(-omega * seconds)
             val b = velocity + omega * offset
             val next = (offset + b * seconds) * decay
@@ -71,7 +65,6 @@ class Spring(
     }
 }
 
-/** Exponential velocity decay for flings, also independent of frame rate. */
 class Decay(private val friction: Float = 2.1f, private val restVelocity: Float = 20f) {
     var value = 0f
         private set

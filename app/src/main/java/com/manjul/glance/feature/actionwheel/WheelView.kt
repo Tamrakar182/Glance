@@ -28,17 +28,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * Hold, drag towards an action, release. Direction is measured from the finger's starting point, so it works by muscle
- * memory even where the drawn wheel has been moved away from a screen edge. Releasing without dragging leaves the wheel
- * open: then tap, or drag from an empty spot. Holding an item picks it up: drop it on another to swap the two, or let go
- * without moving to change it. [arrange] opens the wheel with items that are picked up at once.
- *
- * A set of apps is a wheel of its own. Releasing on one opens it and leaves it open; resting on one opens it under the
- * finger, so the same touch can go on to an app.
- *
- * App icons and emoji are grey among the line drawings, and take on their colours when pointed at.
- */
 class WheelView(
     context: Context,
     private val type: Type,
@@ -47,9 +36,7 @@ class WheelView(
 ) : CanvasSurface(context) {
     interface Actions {
         fun runWheelAction(action: WheelAction)
-        /** An [index] just past the last action adds one. */
         fun editWheel(index: Int)
-        /** Two items were swapped, in the set [setId] or on the wheel itself. */
         fun onSwapped(setId: Int?, a: Int, b: Int)
         fun editSetApp(set: AppSet, key: AppKey)
         fun nameOf(key: AppKey): String
@@ -66,16 +53,12 @@ class WheelView(
     private var config = GlanceConfig()
     private var palette = Palette.of(config)
 
-    /** The set being shown, or null for the wheel itself. */
     private var set: AppSet? = null
-    /** The set was opened from the wheel, so going back leads there. */
     private var nested = false
     private var items: List<WheelAction> = emptyList()
 
-    /** Where the wheel would like to be drawn. */
     private var originX = 0f
     private var originY = 0f
-    /** Where the finger's direction is measured from. */
     private var aimX = 0f
     private var aimY = 0f
     private var restX = 0f
@@ -86,14 +69,11 @@ class WheelView(
     private var selected = WheelMath.NONE
     private var hasLeftCenter = false
     private var steering = false
-    /** Items are picked up by touching them, not by holding, and nothing is run. */
     private var arranging = false
     private var touching = false
-    /** The item under the finger, and the one it would trade places with; the same one if none. */
     private var lifted = WheelMath.NONE
     private var over = WheelMath.NONE
     private var hasMoved = false
-    /** How far each item is drawn from its own place. */
     private val offsetX = FloatArray(WheelAction.MAX)
     private val offsetY = FloatArray(WheelAction.MAX)
     private val rest = Runnable(::openUnderFinger)
@@ -104,7 +84,6 @@ class WheelView(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    /** How many directions are drawn. An empty wheel still has one, to add the first action. */
     private var count = 0
     private val glyphs = arrayOfNulls<Path>(WheelAction.MAX)
     private val images = arrayOfNulls<Bitmap>(WheelAction.MAX)
@@ -135,14 +114,12 @@ class WheelView(
         if (tap) requestFocus()
     }
 
-    /** Shows one set on its own, as when it is opened from Home or search. */
     fun openSet(config: GlanceConfig, palette: Palette, set: AppSet, x: Float, y: Float) {
         begin(config, palette)
         show(set, x, y)
         requestFocus()
     }
 
-    /** Shows the wheel, or one [set], to be put in order. */
     fun arrange(config: GlanceConfig, palette: Palette, set: AppSet?, x: Float, y: Float) {
         begin(config, palette)
         arranging = true
@@ -217,7 +194,6 @@ class WheelView(
         if (icons.onLoaded === iconsArrived) icons.onLoaded = null
     }
 
-    /** One step back: from a set to the wheel it was opened from, otherwise out. */
     fun back() {
         if (!nested) return close()
         nested = false
@@ -226,7 +202,6 @@ class WheelView(
         show(null, originX, originY)
     }
 
-    /** Feeds the touch that opened the wheel. Works from the first frame, whatever the animation is doing. */
     fun drag(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
@@ -237,8 +212,7 @@ class WheelView(
         }
     }
 
-    /** Once the wheel stays open, a drag that begins on an empty spot steers it just like the one that opened it. */
-    @SuppressLint("ClickableViewAccessibility") // Taps are handled by CanvasSurface.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (lifted != WheelMath.NONE) {
             carry(event)
@@ -286,7 +260,6 @@ class WheelView(
         invalidate()
     }
 
-    /** The lifted item follows the finger, and whatever it is over moves to the place it left. */
     private fun carry(event: MotionEvent) {
         val x = event.x
         val y = event.y
@@ -322,7 +295,6 @@ class WheelView(
         over = WheelMath.NONE
         if (!hasMoved) return change(from)
         if (from != to) {
-            // Both items keep the spot they are drawn at, now measured from their new places.
             val dx = (spokeX[to] - spokeX[from]) * radius
             val dy = (spokeY[to] - spokeY[from]) * radius
             val fromX = offsetX[from] - dx
@@ -346,7 +318,6 @@ class WheelView(
         invalidate()
     }
 
-    /** Moves every item that is not under the finger towards where it belongs. False once all are there. */
     private fun slide(seconds: Float): Boolean {
         val step = minOf(1f, seconds * SLIDE_SPEED)
         var moving = false
@@ -401,7 +372,6 @@ class WheelView(
         }
     }
 
-    /** The set in this direction, if it has anything to show. */
     private fun setAt(index: Int): AppSet? =
         (items.getOrNull(index) as? WheelAction.OpenSet)?.let { config.set(it.id) }?.takeIf { it.apps.isNotEmpty() }
 
@@ -462,12 +432,10 @@ class WheelView(
             initials[i] = when {
                 action == null -> "+"
                 emoji[i] -> setIcon
-                // Still being read; a letter would only flash.
                 app != null && !icons.isKnown(app) -> ""
                 else -> name.take(1).uppercase()
             }
             val spoken = if (isSet[i]) "$name, set of apps" else name
-            // TalkBack and the keyboard have no finger to drag with, so they go straight to the menu, which can move it too.
             val hold = { if (touching && items.isNotEmpty()) lift(i) else change(i) }
             Target(ID_FIRST + i, spoken, "Change", hold, { if (arranging) change(i) else choose(i) }).place(
                 centerX + spokeX[i] * radius - dp(28), centerY + spokeY[i] * radius - dp(28),
@@ -478,9 +446,7 @@ class WheelView(
 
     override fun drawContent(canvas: Canvas) {
         val progress = appear.value.coerceIn(0f, 1f)
-        // Settings are full of text, which would run through the wheel.
         val veil = if (arranging) 0xFF else 0xE6
-        // Going from the wheel to a set must not let Home flash through.
         val cover = if (nested) 1f else progress
         canvas.drawColor((palette.background and 0x00FFFFFF) or ((cover * veil).toInt() shl 24))
         val reach = radius * (0.8f + 0.2f * progress)
@@ -499,7 +465,6 @@ class WheelView(
             )
         }
         for (i in 0 until count) if (i != lifted) drawItem(canvas, i, reach)
-        // Last, so it passes over the others.
         if (lifted != WheelMath.NONE) drawItem(canvas, lifted, reach)
     }
 
@@ -530,7 +495,6 @@ class WheelView(
             canvas.drawText(initials[i], x - initialPaint.measureText(initials[i]) / 2, y + dp(1), initialPaint)
         }
         if (isSet[i]) {
-            // A ring says there is another wheel inside.
             stroke.color = if (active) ink else palette.secondary
             stroke.strokeWidth = dp(1)
             canvas.drawCircle(x, y - dp(6), dp(AppIcons.SIZE_DP) / 2, stroke)

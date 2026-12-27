@@ -34,7 +34,6 @@ class Palette(
             )
         }
 
-        /** WCAG contrast ratio, from 1 to 21. */
         fun contrast(a: Int, b: Int): Double {
             val x = luminance(a)
             val y = luminance(b)

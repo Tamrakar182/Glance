@@ -15,21 +15,19 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Executor
 
-/** The last seven days of screen time, oldest first. Works only when asked; nothing runs in the background. */
 class ScreenTimeRepository(private val context: Context, private val io: Executor) {
     private val usage = context.getSystemService(UsageStatsManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var loading = false
     private var loadedAt = 0L
 
-    /** Finished days never change, so only today is read again. Used on [io] only. */
     private val finished = HashMap<Pair<LocalDate, ZoneId>, DayUsage>()
 
     var onChange: () -> Unit = {}
     var week: List<DayUsage>? = null
         private set
 
-    @Suppress("DEPRECATION") // unsafeCheckOpNoThrow was itself deprecated in favour of a method added in API 36.
+    @Suppress("DEPRECATION")
     val isPermitted: Boolean
         get() = context.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName,
@@ -42,7 +40,7 @@ class ScreenTimeRepository(private val context: Context, private val io: Executo
         io.execute {
             val result = try {
                 Diagnostics.time("screentime.load") { load(now) }
-            } catch (e: RuntimeException) { // Some vendors throw from this service while the user is locked.
+            } catch (e: RuntimeException) {
                 Log.w("Glance", "Usage statistics are unavailable", e)
                 Diagnostics.problem("screentime.load", e)
                 null
@@ -64,7 +62,6 @@ class ScreenTimeRepository(private val context: Context, private val io: Executo
         val days = (6L downTo 0L).map { today.minusDays(it) }
         val missing = days.filter { it != today && it to zone !in finished }
         val first = missing.firstOrNull() ?: today
-        // Start a little early to catch an app that was already open at midnight.
         val start = first.atStartOfDay(zone).toInstant().toEpochMilli() - LEAD_IN_MS
         val wanted = days.filter { it >= first }
         val fresh = ScreenTime.compute(read(start, now), wanted, zone, now, homeScreens())
@@ -76,7 +73,6 @@ class ScreenTimeRepository(private val context: Context, private val io: Executo
     private fun homeScreens(): Set<String> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val others = context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        // Settings offers a stand-in home screen, but time spent in Settings is real.
         return others.map { it.activityInfo.packageName }.filter { it != "com.android.settings" }.toSet() + context.packageName
     }
 

@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Unit tests run in the `app` directory. */
 class CreditsTest {
     private fun asset(path: String) = File("src/main/assets/$path").readText()
 

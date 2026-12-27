@@ -3,7 +3,6 @@ package com.manjul.glance.feature.actionwheel
 import android.graphics.Path
 import com.manjul.glance.feature.sets.SetIcon
 
-/** Line glyphs on a 24 by 24 grid, meant to be stroked. */
 object Glyphs {
     fun of(icon: SetIcon) = Path().apply {
         when (icon) {

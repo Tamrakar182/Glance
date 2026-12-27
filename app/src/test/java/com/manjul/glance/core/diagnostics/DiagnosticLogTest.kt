@@ -54,7 +54,6 @@ class DiagnosticLogTest {
         assertEquals(120f, read.totals(old).work.getValue("apps.load").worst)
     }
 
-    /** Written by 0.3.0, which knew neither builds nor what kept the main thread busy. */
     @Test fun olderFilesAreStillRead() {
         val log = DiagnosticLog.fromJson(
             """{"version":1,"exits":0,"incidents":[],"days":{"$today":{"work":{},"problems":{},

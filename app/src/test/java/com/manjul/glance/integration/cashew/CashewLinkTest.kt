@@ -27,7 +27,6 @@ class CashewLinkTest {
             val value = CashewLink.parameters(Draft(Amount("1"), title = title))!!.last().second
             val inLink = URLEncoder.encode(value, "UTF-8")
             val once = URLDecoder.decode(inLink, "UTF-8")
-            // Dart's decodeComponent leaves '+' alone, unlike URLDecoder.
             val twice = URLDecoder.decode(once.replace("+", "%2B"), "UTF-8")
             assertEquals(title, twice)
         }

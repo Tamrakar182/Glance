@@ -8,7 +8,6 @@ import android.util.Log
 import com.manjul.glance.core.diagnostics.Diagnostics
 import java.util.concurrent.Executor
 
-/** Owns the current [GlanceConfig]. Saves use commit() because they already run in order on [io]. Main thread only, apart from disk work handed to [io]. */
 @SuppressLint("ApplySharedPref")
 class ConfigStore(context: Context, private val io: Executor) {
     private val main = Handler(Looper.getMainLooper())
@@ -26,7 +25,6 @@ class ConfigStore(context: Context, private val io: Executor) {
             val stored = Diagnostics.time("config.load") { prefs.getString(KEY, null) }
             val loaded = stored?.let(GlanceConfig::fromJson)
             if (stored != null && loaded == null) {
-                // Keep the unreadable text so it is never lost to the next save.
                 Log.w("Glance", "Stored configuration is unreadable; using defaults")
                 Diagnostics.problem("config.unreadable")
                 prefs.edit().putString(KEY_REJECTED, stored).commit()
@@ -44,7 +42,6 @@ class ConfigStore(context: Context, private val io: Executor) {
         listeners -= listener
     }
 
-    /** Edits made before the stored configuration arrives are replayed on top of it. */
     fun update(change: (GlanceConfig) -> GlanceConfig) {
         if (!isLoaded) {
             pending += change

@@ -15,7 +15,6 @@ import com.manjul.glance.core.typography.Type
 import com.manjul.glance.core.typography.fit
 import com.manjul.glance.core.typography.lineHeight
 
-/** The right page: amount, what it was for, and a keypad within thumb reach. */
 class PocketView(context: Context, private val type: Type, private val actions: Actions) : CanvasSurface(context) {
     interface Actions {
         fun editDraft(change: (Draft) -> Draft)
@@ -42,7 +41,6 @@ class PocketView(context: Context, private val type: Type, private val actions: 
     private var palette = Palette.of(config)
     private var draft = Draft()
 
-    // The newest digit is drawn separately so it can slide in.
     private var amountPaint = TextPaint()
     private var amountHead = ""
     private var amountTail = ""
@@ -126,7 +124,6 @@ class PocketView(context: Context, private val type: Type, private val actions: 
         y += describe.lineHeight + dp(16)
         val before = targets.size
 
-        // Most useful first; whatever does not fit on a short screen is left out rather than squeezed.
         y = flow(config.categories, draft.category, ID_CATEGORY, "Category", left, right, y, bottom) { name ->
             actions.editDraft { it.copy(category = if (it.category == name) null else name) }
         }
@@ -136,7 +133,6 @@ class PocketView(context: Context, private val type: Type, private val actions: 
         flow(config.presets.map { it.name }, null, ID_PRESET, "Preset", left, right, y + dp(8), bottom) { name ->
             config.presets.firstOrNull { it.name == name }?.let { preset -> actions.editDraft(preset::applyTo) }
         }
-        // On short screens the rest moves behind one word instead of disappearing.
         if (targets.size - before < config.categories.size + config.accounts.size + config.presets.size) {
             val more = type.paint(17f, 550, palette.primary)
             val moreWidth = more.measureText(MORE)
@@ -146,7 +142,6 @@ class PocketView(context: Context, private val type: Type, private val actions: 
         }
     }
 
-    /** Words set like a sentence that wraps; the chosen one is underlined in the accent. */
     private fun flow(
         words: List<String>, chosen: String?, firstId: Int, kind: String,
         left: Float, right: Float, top: Float, bottom: Float, pick: (String) -> Unit,
@@ -171,7 +166,6 @@ class PocketView(context: Context, private val type: Type, private val actions: 
                 tick(HapticFeedbackConstants.CLOCK_TICK)
                 pick(word)
             })
-            // Neighbouring words share the gap between them, so each stays wide enough to hit.
             target.bounds.set((x - dp(10)).toInt(), y.toInt(), (x + maxOf(wordWidth, dp(28)) + dp(10)).toInt(), (y + row).toInt())
             targets += target
             if (selected) marks += target
