@@ -25,7 +25,7 @@ class GlanceConfigTest {
             showBattery = true, showStatusBar = false, autoLaunchSingleResult = true, haptics = false, calendarEnabled = true,
             showNextEvent = false, hiddenCalendars = setOf(3, 9), currency = "USD", categories = listOf("A", "B"),
             accounts = emptyList(), presets = listOf(Preset("Tea", null, "30.5"), Preset("Bus", "Transport")),
-            screenTimeInGlance = true, cashewInstant = true, trustedCashewSigner = "ab",
+            screenTimeInGlance = true, bluetoothBatteries = true, cashewInstant = true, trustedCashewSigner = "ab",
             wheel = WheelAction.DEFAULTS.reversed().drop(1) + WheelAction.OpenSet(5), wheelRadiusDp = 140, focusMinutes = 50, notesApp = key,
             sections = listOf(Section.BATTERY, Section.TODAY), collapsedSections = setOf(Section.TODAY),
             city = City("Kathmandu", "Nepal", "27.70", "85.32"), githubUser = "octocat",

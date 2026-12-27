@@ -57,7 +57,8 @@ class SettingsView(context: Context, private val type: Type, private val close: 
         line.color = palette.elevated
         val left = insets.left + dp(28)
         val right = width - insets.right - dp(28)
-        val titlePaint = type.paint(if (title == CUSTOMIZE) 28f else 40f, 400, palette.primary)
+        val titleColor = if (Palette.contrast(palette.accent, palette.background) >= TITLE_CONTRAST) palette.accent else palette.primary
+        val titlePaint = type.paint(if (title == CUSTOMIZE) 28f else 40f, 400, titleColor)
         val heading = type.paint(13f, 600, if (palette.isDark) palette.accent else palette.primary)
         val label = type.paint(20f, 450, palette.primary)
         val value = type.paint(17f, 450, palette.secondary)
@@ -179,5 +180,6 @@ class SettingsView(context: Context, private val type: Type, private val close: 
     companion object {
         const val ROOT = "Settings"
         const val CUSTOMIZE = "Customize"
+        private const val TITLE_CONTRAST = 3.0
     }
 }

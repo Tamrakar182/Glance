@@ -61,6 +61,18 @@ class LauncherTest {
         waitUntil("Home again") { !workspace.isCustomizing && !workspace.isSettingsOpen }
     }
 
+    @Test fun customizeShowsHomeWhereverItWasOpenedFrom() {
+        val from = listOf({ workspace.openDrawer(search = true) }, { workspace.openDashboard() }, { workspace.openPocket() })
+        for (open in from) {
+            onMain { workspace.goHome(animate = false); open() }
+            SystemClock.sleep(600)
+            onMain { workspace.openCustomize() }
+            assertTrue(workspace.isCustomizing)
+            onMain { workspace.closeSettings() }
+            assertEquals("home", workspace.showing)
+        }
+    }
+
     @Test fun spreadingFingersDoesNothing() {
         pinch(workspace.width / 2f, workspace.height * 0.4f, from = workspace.width * 0.08f, to = workspace.width * 0.35f)
         SystemClock.sleep(300)

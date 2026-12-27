@@ -13,22 +13,22 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import np.com.manjultamrakar.glance.core.diagnostics.Diagnostics
 
-class TokenStore(context: Context) {
+class TokenStore(context: Context, private val entry: String = "github") {
     private val prefs = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
 
     fun save(token: String?) {
         if (token == null) {
-            prefs.edit().remove(KEY).apply()
+            prefs.edit().remove(entry).apply()
             return
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.iv + cipher.doFinal(token.toByteArray())
-        prefs.edit().putString(KEY, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+        prefs.edit().putString(entry, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
 
     fun load(): String? {
-        val stored = prefs.getString(KEY, null) ?: return null
+        val stored = prefs.getString(entry, null) ?: return null
         return try {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -58,7 +58,6 @@ class TokenStore(context: Context) {
     }
 
     private companion object {
-        const val KEY = "github"
         const val ALIAS = "glance.github"
         const val PROVIDER = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

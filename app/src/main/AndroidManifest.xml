@@ -7,12 +7,21 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Asked for only when calendar events are switched on. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Used only by the Weather and GitHub sections, which are off by default. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Used only by the Weather and GitHub sections and by paired devices, which are off by default. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Used only when Glance measures screen time itself. Has no effect until the user grants usage access in system settings. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
 
     <!-- Sees launchable apps without QUERY_ALL_PACKAGES. -->
     <queries>

@@ -5,6 +5,7 @@ Google Calendar, Cashew and Google Keep stay the source of truth; Glance only re
 
 ## Dashboard
 - Today, Tomorrow, Notes, Screen time, Battery, and optionally Weather and GitHub.
+- Battery can also list connected Bluetooth devices and paired devices, each with its accessories under it and a short bar for the level, red when a quarter or less is left. Tap a row, or hold the heading, to change them.
 - Tap a heading to collapse it, hold it to move or hide it.
 
 ## Pocket

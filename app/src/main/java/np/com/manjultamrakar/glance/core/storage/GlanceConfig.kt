@@ -58,6 +58,7 @@ data class GlanceConfig(
     val notesApp: AppKey? = null,
     val sections: List<Section> = Section.DEFAULTS,
     val screenTimeInGlance: Boolean = false,
+    val bluetoothBatteries: Boolean = false,
     val collapsedSections: Set<Section> = emptySet(),
     val city: City? = null,
     val githubUser: String = "",
@@ -145,6 +146,7 @@ data class GlanceConfig(
         put("notesApp", notesApp?.encode())
         put("sections", JSONArray(sections.map { it.name }))
         put("screenTimeInGlance", screenTimeInGlance)
+        put("bluetoothBatteries", bluetoothBatteries)
         put("collapsedSections", JSONArray(collapsedSections.map { it.name }))
         put("city", city?.let {
             JSONObject().put("name", it.name).put("region", it.region).put("lat", it.latitude).put("lon", it.longitude)
@@ -231,6 +233,7 @@ data class GlanceConfig(
                 focusMinutes = json.optInt("focusMinutes", base.focusMinutes).coerceIn(FOCUS_RANGE),
                 notesApp = AppKey.parse(json.optString("notesApp")),
                 screenTimeInGlance = json.optBoolean("screenTimeInGlance", base.screenTimeInGlance),
+                bluetoothBatteries = json.optBoolean("bluetoothBatteries", base.bluetoothBatteries),
                 sections = json.optJSONArray("sections")?.let(::sections) ?: base.sections,
                 collapsedSections = json.optJSONArray("collapsedSections")?.let(::sections).orEmpty().toSet(),
                 city = json.optJSONObject("city")?.let(::city),

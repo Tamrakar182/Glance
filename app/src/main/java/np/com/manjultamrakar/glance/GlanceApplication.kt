@@ -10,6 +10,8 @@ import np.com.manjultamrakar.glance.core.typography.Type
 import np.com.manjultamrakar.glance.feature.notes.NotesStore
 import np.com.manjultamrakar.glance.feature.pocket.DraftStore
 import np.com.manjultamrakar.glance.integration.battery.BatteryHistory
+import np.com.manjultamrakar.glance.integration.battery.BluetoothBatteries
+import np.com.manjultamrakar.glance.integration.battery.RemoteDevices
 import np.com.manjultamrakar.glance.integration.calendar.CalendarRepository
 import np.com.manjultamrakar.glance.integration.launcher.AppRepository
 import np.com.manjultamrakar.glance.integration.network.OnlineSections
@@ -37,6 +39,8 @@ class GlanceApplication : Application() {
     val screenTime by lazy { ScreenTimeRepository(this, io).also { it.onChange = ::dashboardChanged } }
     val wellbeing by lazy { Wellbeing(this).also { it.onChange = ::dashboardChanged } }
     val battery by lazy { BatteryHistory(this, io).also { it.onChange = ::dashboardChanged } }
+    val bluetooth by lazy { BluetoothBatteries(this, io).also { it.onChange = ::dashboardChanged } }
+    val devices by lazy { RemoteDevices(this, io).also { it.onChange = ::dashboardChanged } }
     val online by lazy {
         OnlineSections(this).also {
             it.weather.onChange = ::dashboardChanged

@@ -34,6 +34,12 @@ import np.com.manjultamrakar.glance.integration.screentime.ScreenTime
 import np.com.manjultamrakar.glance.integration.screentime.WellbeingReading
 import np.com.manjultamrakar.glance.integration.weather.Forecast
 
+class DeviceBattery(val name: String, val percent: Int?, val charging: Boolean, val level: Int? = null) {
+    val fraction: Float? get() = percent?.let { it / 100f } ?: level?.let { it / 4f }
+}
+
+class DeviceGroup(val name: String, val own: DeviceBattery?, val connected: List<DeviceBattery>, val readAt: Long?)
+
 class DashboardState(
     val config: GlanceConfig,
     val agenda: Agenda?,
@@ -46,6 +52,7 @@ class DashboardState(
     val week: List<DayUsage>?,
     val battery: BatteryState?,
     val batterySamples: List<BatterySample>,
+    val deviceGroups: List<DeviceGroup>,
     val appName: (String) -> String,
     val weather: CachedSource<Forecast>?,
     val github: CachedSource<GitHubState>?,
@@ -64,6 +71,7 @@ class DashboardView(context: Context, private val type: Type, private val action
         fun toggleSection(section: Section)
         fun showSectionMenu(section: Section)
         fun chooseSections()
+        fun manageBatteryDevices()
         fun chooseCity()
         fun openWeatherSource()
         fun setUpGitHub()
@@ -96,6 +104,7 @@ class DashboardView(context: Context, private val type: Type, private val action
     private var figure = TextPaint()
     private var body = TextPaint()
     private var strong = TextPaint()
+    private var item = TextPaint()
     private var detail = TextPaint()
 
     override val surfaceTitle get() = "Glance dashboard"
@@ -133,6 +142,7 @@ class DashboardView(context: Context, private val type: Type, private val action
         figure = type.paint(32f, 400, palette.primary, tabularDigits = true)
         body = type.paint(20f, 450, palette.primary)
         strong = type.paint(20f, 600, palette.primary)
+        item = type.paint(17f, 450, palette.primary)
         detail = type.paint(15f, 450, palette.secondary)
 
         val today = LocalDate.now()
@@ -156,7 +166,7 @@ class DashboardView(context: Context, private val type: Type, private val action
                 Section.TOMORROW -> layoutAgenda(state, today.plusDays(1), false, y)
                 Section.NOTES -> layoutNotes(state, y)
                 Section.SCREEN_TIME -> layoutScreenTime(state, locale, y)
-                Section.BATTERY -> layoutBattery(state, y)
+                Section.BATTERY -> layoutDevices(state, layoutBattery(state, y))
                 Section.WEATHER -> layoutWeather(state, locale, y)
                 Section.GITHUB -> layoutGitHub(state, y)
             }
@@ -285,6 +295,54 @@ class DashboardView(context: Context, private val type: Type, private val action
         boxes += Box(left, batteryBottom, right, batteryBottom + dp(1), palette.elevated)
         return text("Last 24 hours, recorded while Glance is open", batteryBottom + dp(6), detail, null) + dp(8)
     }
+
+    private fun layoutDevices(state: DashboardState, top: Float): Float {
+        val now = System.currentTimeMillis()
+        var y = top
+        for (group in state.deviceGroups) {
+            val age = group.readAt?.takeIf { now - it !in 0 until RECENT_MS }?.let { DateUtils.getRelativeTimeSpanString(it).toString() }
+            y = deviceRow(group.name, group.own, listOfNotNull(group.name, group.own?.let(::reading), age), strong, left, y + dp(8), age)
+            val branchTop = y
+            for (device in group.connected) {
+                y = deviceRow(device.name, device, listOf(device.name, "connected to ${group.name}", reading(device)), item, left + dp(16), y, null)
+            }
+            if (y > branchTop) boxes += Box(left, branchTop + dp(4), left + dp(1), y - dp(4), palette.muted)
+        }
+        return y
+    }
+
+    private fun deviceRow(
+        name: String, battery: DeviceBattery?, spoken: List<String>, paint: TextPaint, start: Float, top: Float, note: String?,
+    ): Float {
+        val target = Target(nextId++, spoken.joinToString(", "), onTap = actions::manageBatteryDevices)
+        val textHeight = paint.lineHeight + if (note == null) 0f else detail.lineHeight
+        val bottom = top + maxOf(dp(48), textHeight + dp(16))
+        val baseline = (top + bottom - textHeight) / 2 - paint.ascent()
+        var end = right
+        if (battery != null) {
+            val reading = reading(battery)
+            end -= dp(GAUGE_WIDTH) + dp(12) + detail.measureText(reading)
+            texts += Text(reading, end, baseline, detail, target)
+            end -= dp(16)
+            battery.fraction?.let { gauge(it, baseline + (paint.ascent() + paint.descent()) / 2) }
+        }
+        texts += Text(paint.fit(name, end - start), start, baseline, paint, target)
+        if (note != null) texts += Text(detail.fit(note, right - start), start, baseline + paint.descent() - detail.ascent(), detail, target)
+        target.place(left, top, right, bottom)
+        return bottom
+    }
+
+    private fun gauge(fraction: Float, middle: Float) {
+        val start = right - dp(GAUGE_WIDTH)
+        boxes += Box(start, middle - dp(2), right, middle + dp(2), palette.elevated)
+        val color = if (fraction <= LOW) palette.error else ink
+        boxes += Box(start, middle - dp(2), start + dp(GAUGE_WIDTH) * fraction, middle + dp(2), color)
+    }
+
+    private fun reading(battery: DeviceBattery): String = listOfNotNull(
+        battery.percent?.let { "$it%" } ?: battery.level?.let(LEVELS::getOrNull) ?: "No reading",
+        if (battery.charging) "Charging" else null,
+    ).joinToString("  ·  ")
 
     private fun layoutWeather(state: DashboardState, locale: Locale, top: Float): Float {
         val city = state.config.city ?: return action("Choose a city", top, body, nextId++, actions::chooseCity)
@@ -444,5 +502,9 @@ class DashboardView(context: Context, private val type: Type, private val action
         const val TOP_APPS = 5
         const val NOTE_LINES = 4
         const val GAP_MS = 90 * 60_000L
+        const val RECENT_MS = 3 * 60_000L
+        const val GAUGE_WIDTH = 40
+        const val LOW = 0.25f
+        val LEVELS = listOf("Empty", "Low", "Medium", "High", "Full")
     }
 }

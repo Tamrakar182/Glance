@@ -54,6 +54,8 @@ import np.com.manjultamrakar.glance.feature.actionwheel.WheelMath
 import np.com.manjultamrakar.glance.feature.actionwheel.WheelView
 import np.com.manjultamrakar.glance.feature.dashboard.DashboardState
 import np.com.manjultamrakar.glance.feature.dashboard.DashboardView
+import np.com.manjultamrakar.glance.feature.dashboard.DeviceBattery
+import np.com.manjultamrakar.glance.feature.dashboard.DeviceGroup
 import np.com.manjultamrakar.glance.feature.dashboard.Section
 import np.com.manjultamrakar.glance.feature.drawer.AppEntry
 import np.com.manjultamrakar.glance.feature.drawer.DrawerView
@@ -71,7 +73,11 @@ import np.com.manjultamrakar.glance.feature.settings.Credit
 import np.com.manjultamrakar.glance.feature.settings.Credits
 import np.com.manjultamrakar.glance.feature.settings.Setting
 import np.com.manjultamrakar.glance.feature.settings.SettingsView
+import np.com.manjultamrakar.glance.integration.battery.BatteryLink
 import np.com.manjultamrakar.glance.integration.battery.BatteryState
+import np.com.manjultamrakar.glance.integration.battery.PairResult
+import np.com.manjultamrakar.glance.integration.battery.RemoteAddress
+import np.com.manjultamrakar.glance.integration.battery.RemoteBattery
 import np.com.manjultamrakar.glance.integration.calendar.CalendarEvent
 import np.com.manjultamrakar.glance.integration.cashew.Cashew
 import np.com.manjultamrakar.glance.integration.github.GitHub
@@ -211,6 +217,10 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         if (Section.SCREEN_TIME in sections && !usesWellbeing()) app.screenTime.refresh()
         if (Section.SCREEN_TIME in sections && usesWellbeing()) app.wellbeing.refresh()
         val config = app.config.current
+        if (Section.BATTERY in sections) {
+            if (config.bluetoothBatteries) app.bluetooth.refresh()
+            app.devices.refresh()
+        }
         if (Section.WEATHER in sections) config.city?.let {
             app.online.weather.refresh(it.key)
         }
@@ -237,6 +247,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
                 week = if (usage) app.screenTime.week else null,
                 battery = battery,
                 batterySamples = if (Section.BATTERY in sections) app.battery.samples else emptyList(),
+                deviceGroups = if (Section.BATTERY in sections) deviceGroups(config) else emptyList(),
                 appName = { name ->
                     app.apps.index?.entries?.firstOrNull { it.key.packageName == name }?.label ?: name.substringAfterLast('.')
                 },
@@ -246,6 +257,16 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             palette,
         )
     }
+
+    private fun deviceGroups(config: GlanceConfig): List<DeviceGroup> {
+        val nearby = if (config.bluetoothBatteries && app.bluetooth.isPermitted) app.bluetooth.devices else emptyList()
+        val phone = DeviceGroup("Bluetooth", null, nearby.map { DeviceBattery(it.name, it.percent, false) }, null)
+        return listOf(phone).filter { it.connected.isNotEmpty() } + app.devices.devices.map { device ->
+            DeviceGroup(device.label, device.own?.let(::deviceBattery), device.connected.map(::deviceBattery), device.readAt)
+        }
+    }
+
+    private fun deviceBattery(battery: RemoteBattery) = DeviceBattery(battery.name, battery.percent, battery.charging, battery.level)
 
     override fun onDraftChanged() = renderPocket()
     override fun onAgendaChanged() = renderAgenda()
@@ -627,18 +648,82 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        if (requestCode != REQUEST_CALENDAR || grantResults.isEmpty()) return
-        if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            render()
-            return
+        if (grantResults.isEmpty()) return
+        val granted = grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQUEST_CALENDAR -> if (granted) render() else {
+                edit { it.copy(calendarEnabled = false) }
+                explainRefusal(permissions[0], "Calendar access is off for Glance")
+            }
+            REQUEST_BLUETOOTH -> if (granted) edit { it.copy(bluetoothBatteries = true) }
+            else explainRefusal(permissions[0], "Access to nearby devices is off for Glance")
+            REQUEST_LOCAL_NETWORK -> if (granted) findDevices()
+            else explainRefusal(permissions[0], "Access to nearby devices is off for Glance")
         }
-        edit { it.copy(calendarEnabled = false) }
-        if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)) {
-            sheet.showMenu(palette, "Calendar access is off for Glance", listOf(
-                SheetItem("Open permission settings") { openOwnAppInfo() },
-                SheetItem("Not now") {},
-            ))
+    }
+
+    private fun explainRefusal(permission: String, title: String) {
+        if (shouldShowRequestPermissionRationale(permission)) return
+        sheet.showMenu(palette, title, listOf(
+            SheetItem("Open permission settings") { openOwnAppInfo() },
+            SheetItem("Not now") {},
+        ))
+    }
+
+    override fun manageBatteryDevices() {
+        val shown = app.config.current.bluetoothBatteries && app.bluetooth.isPermitted
+        sheet.showMenu(palette, "Battery devices", listOf(
+            SheetItem(if (shown) "Hide Bluetooth devices" else "Show Bluetooth devices") {
+                if (shown) edit { it.copy(bluetoothBatteries = false) } else showBluetoothBatteries()
+            },
+        ) + app.devices.devices.map { device ->
+            SheetItem("Remove ${device.label}", destructive = true) { confirmDeviceRemoval(device.id, device.label) }
+        } + SheetItem("Add a device") { addDevice() })
+    }
+
+    private fun confirmDeviceRemoval(id: Int, label: String) = sheet.showMenu(palette, "Remove $label?", listOf(
+        SheetItem("Remove", destructive = true) { app.devices.remove(id) },
+        SheetItem("Cancel") {},
+    ))
+
+    private fun showBluetoothBatteries() {
+        if (app.bluetooth.isPermitted) edit { it.copy(bluetoothBatteries = true) }
+        else requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH)
+    }
+
+    private fun addDevice() {
+        if (app.devices.isPermitted) findDevices()
+        else requestPermissions(arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK), REQUEST_LOCAL_NETWORK)
+    }
+
+    private fun findDevices() {
+        toast("Looking for devices on this network")
+        app.devices.search { names ->
+            if (!started) return@search
+            sheet.showMenu(palette, if (names.isEmpty()) "No device found" else "Which one?", names.map { name ->
+                SheetItem(name) { askForCode(name, null) }
+            } + SheetItem("Enter an address") { askForAddress() } + SheetItem("Cancel") {})
         }
+    }
+
+    private fun askForAddress() = sheet.showInput(palette, "Address of the device", "", save = { text ->
+        val address = RemoteAddress.parse(text)
+        if (address != null) askForCode(null, address) else if (text.isNotEmpty()) toast("That isn't an address")
+    }, extra = emptyList(), saveLabel = "Next")
+
+    private fun askForCode(service: String?, address: RemoteAddress?) =
+        sheet.showInput(palette, "Code of the device", "", save = { text ->
+            val code = BatteryLink.cleanCode(text)
+            if (code != null) app.devices.pair(service, address, code) { toast(messageFor(it)) }
+            else if (text.isNotEmpty()) toast("The code has ${BatteryLink.CODE_LENGTH} letters and digits")
+        }, extra = emptyList(), saveLabel = "Add")
+
+    private fun messageFor(result: PairResult) = when (result) {
+        PairResult.PAIRED -> "Added"
+        PairResult.UNREACHABLE -> "The device didn't answer"
+        PairResult.REFUSED -> "The code wasn't accepted"
+        PairResult.NO_BATTERY -> "That device has no battery"
+        PairResult.NOT_STORED -> "The code couldn't be stored safely, so it wasn't kept"
     }
 
     private fun usesWellbeing() = !app.config.current.screenTimeInGlance && app.wellbeing.intent() != null
@@ -738,6 +823,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
             if (at > 0) SheetItem("Move up") { move(-1) } else null,
             if (at < sections.lastIndex) SheetItem("Move down") { move(1) } else null,
             if (section == Section.SCREEN_TIME) SheetItem("Change source") { chooseScreenTimeSource() } else null,
+            if (section == Section.BATTERY) SheetItem("Battery devices") { manageBatteryDevices() } else null,
             SheetItem("Hide") { edit { it.copy(sections = it.sections - section) } },
         ))
     }
@@ -1278,6 +1364,7 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
     private fun dashboardSettings(config: GlanceConfig): List<Setting> = listOf(
         Setting.Choice("Sections", "${config.sections.size}") { chooseSections() },
         Setting.Choice("Screen time", if (usesWellbeing()) "Digital Wellbeing" else "Measured by Glance") { chooseScreenTimeSource() },
+        Setting.Choice("Battery devices", "") { manageBatteryDevices() },
         Setting.Choice("Notes app", notesEntry()?.label ?: "Not installed") { chooseNotesApp() },
     )
 
@@ -1608,6 +1695,8 @@ class MainActivity : Activity(), HomeView.Actions, DrawerView.Actions, Dashboard
         const val REQUEST_CALENDAR = 3
         const val REQUEST_REPORT = 4
         const val REQUEST_WIDGET = 5
+        const val REQUEST_BLUETOOTH = 6
+        const val REQUEST_LOCAL_NETWORK = 7
         const val MIN_FRAMES = 30
 
         const val MAX_SHARED_REPORT = 100_000

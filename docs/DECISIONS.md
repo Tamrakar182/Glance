@@ -20,4 +20,5 @@
 - **Favourites start empty.** Glance does not guess which apps matter.
 - **Bundled typeface by default.** The question was left open in the plan; the system font is one tap away.
 - **MIT for the code.** Chosen by the owner. The typeface keeps its own licence, and no GPL code may be copied in.
+- **Companions answer, Glance asks.** Asked for by the owner. The phone needs no background service, and a small signed text protocol is easy to write for other devices. Relay's SDK would be a runtime dependency.
 - **Licences are written by hand.** Three bundled works do not justify a licence plugin; `CreditsTest` keeps the app and `THIRD_PARTY_NOTICES.md` in step.

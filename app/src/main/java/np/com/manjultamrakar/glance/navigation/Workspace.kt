@@ -165,6 +165,8 @@ class Workspace(
 
     fun openCustomize() {
         if (isCustomizing || isSettingsOpen) return
+        closeDrawer(animate = false)
+        showPage(homePage, animate = false)
         isCustomizing = true
         home.cancelTouch()
         onCustomize(true)

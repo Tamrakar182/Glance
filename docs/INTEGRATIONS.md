@@ -43,6 +43,12 @@
 ## Battery
 - From the sticky `ACTION_BATTERY_CHANGED`, registered only while Glance is visible and something shows it.
 - The 24-hour line has readings only from when Glance was open, at most one per five minutes. Gaps over 90 minutes break the line.
+- Everything about other devices is off until chosen under Battery devices, and is read only while the dashboard is open, about once a minute.
+- **Bluetooth:** `BluetoothDevice.isConnected` and `getBatteryLevel` are not in the public SDK, so they are called by reflection. `BluetoothBatteriesTest` shows whether an Android version still has them. One number per device; a device that reports none says "No reading".
+- **Computers and other devices:** a companion program answers on the local network. Protocol and installation: `companion/README.md`. Android 17 asks for local network access.
+- **Mac accessories:** the helper asks IOKit for accessory power sources with `IOPSCopyPowerSourcesByType`, which is not in the public SDK. If it is gone, only the Mac is reported. Devices without a battery reading are left out.
+- The last reading is kept and shown with its age when a device does not answer. If its address changed, it is found again by its Bonjour name.
+- Pairing codes are encrypted with an Android Keystore key. Paired devices are not part of exported settings.
 
 ## Weather and GitHub
 - Hidden by default. `OnlineSections`, its thread and its files are not created until a city or user is set.

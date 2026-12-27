@@ -2,6 +2,12 @@
 
 The release workflow uses the section named after the version as the release notes.
 
+## Unreleased
+
+- Battery can show connected Bluetooth devices, and Macs running the helper in `companion/` with their own Bluetooth accessories. Both are off until turned on under Settings, Dashboard, Battery devices.
+- Customize with preview shows Home again when Settings was opened from search, the app drawer, the dashboard or Pocket.
+- Titles in Settings use the accent colour where it is readable on the background.
+
 ## 0.6.0
 
 - The app ID is now `np.com.manjultamrakar.glance`, so Android installs it as a new app beside the old one. Export the settings from the old one, import them here, choose Glance as the Home app again and then remove the old one.
